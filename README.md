@@ -48,6 +48,8 @@ This is more than an EFI folder. It has the complete OpenCore EFI, an installer 
 
 <p align="center"><img src="images/menus.png" width="760" alt="The Processor, Graphics and Battery menus of the menu bar app"><br><sub>The menu bar app's own drawing code with made-up readings</sub></p>
 
+<p align="center"><img src="images/installer.png" width="620" alt="The Install XPS EFI window"><br><sub>Install XPS EFI, opened from this download on a Mac at GitHub. Advanced has all the switches</sub></p>
+
 ## The laptop
 
 | Part | What is in it | Notes |
@@ -108,7 +110,7 @@ It starts as a `MacBookPro13,3`.
 1. [Download](../../releases/latest) `EFI-XPS9550-READY.zip` and unpack it on any Mac.
 2. Open Terminal, type `bash` and a space, drag **Finish My EFI.command** into the window and press Return.
 3. Change the [BIOS settings](docs/BIOS.md).
-4. Make a stick with **USB Installer Maker**, start from it (F12 at the Dell logo) and install macOS.
+4. Make a stick with **USB Installer Maker** (pick the XPS 15 9550 beside Laptop), start from it (F12 at the Dell logo) and install macOS.
 5. Copy the `EFI` folder to the laptop's own drive, then open **Install XPS EFI** to pick your options.
 
 Every step in detail, also for people without a Mac: **[Install guide](docs/INSTALL.md)**.

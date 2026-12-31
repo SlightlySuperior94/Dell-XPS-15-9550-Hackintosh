@@ -13,7 +13,8 @@ Made with an Intel AX200 Wi-Fi card. Dell's own Broadcom card has no Wi-Fi on ma
 
 3. BIOS (F2 at the Dell logo): SATA Operation AHCI, Secure Boot off, Fastboot Thorough, Thunderbolt security "No Security".
 
-4. Open "USB Installer Maker" and make a macOS stick. It erases the stick and asks before it does.
+4. Open "USB Installer Maker", pick the XPS 15 9550 beside Laptop (not "This Mac"), macOS 26 and your stick.
+   It erases the stick and asks before it does.
 
 5. Start from the stick (F12 at the Dell logo) and install macOS. Erasing the SSD deletes everything on it.
 

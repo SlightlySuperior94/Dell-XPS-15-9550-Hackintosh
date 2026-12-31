@@ -41,7 +41,9 @@ Follow [BIOS settings](BIOS.md). The short version: SATA on **AHCI**, Secure Boo
 
 ## 4. Make the stick
 
-Open **USB Installer Maker**, pick macOS 26 Tahoe, your stick, and let it work. It downloads the installer from Apple, erases the stick, and puts this EFI on it. It asks before it erases anything.
+Open **USB Installer Maker** and pick your stick and macOS 26 Tahoe. **Beside Laptop, pick the XPS 15 9550.** On another Mac the app starts with *This Mac (Plain Installer)*, and that makes a stick without this EFI, which the laptop can't start from. Then click Make Stick. It downloads the installer from Apple, erases the stick, and puts this EFI on it. It asks before it erases anything.
+
+<p align="center"><img src="../images/usb-maker.png" width="560" alt="USB Installer Maker, with the Laptop menu"></p>
 
 > Already have macOS on the laptop with another EFI? Use **Make Rescue USB** in Install XPS EFI first and start from that stick once. When it starts, you have a safe way back.
 
