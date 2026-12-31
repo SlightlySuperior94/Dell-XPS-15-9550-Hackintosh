@@ -146,7 +146,7 @@ Want to build it yourself? [Building](docs/BUILDING.md) takes one command on a M
 
 ## Help and contributions
 
-Open an [issue](../../issues) and say which macOS version, BIOS version and Wi-Fi card you have, and what you changed. A zip from **Collect Logs** helps most, but look through it first: it is made to leave out serial numbers and network names, and you should still check it before it goes on the internet.
+Open an [issue](../../issues) and say which macOS version, BIOS version and Wi-Fi card you have, and what you changed. A zip from **Collect Logs** helps most, but look through it first: it is made to leave out serial numbers and network names, but in 1.0 **the account names on your Mac are still in it**, for example in folder paths. Replace them before the zip goes on the internet.
 
 Reports from other 9550 models are very welcome: the Full HD screen, the i5 and the original Wi-Fi card.
 
