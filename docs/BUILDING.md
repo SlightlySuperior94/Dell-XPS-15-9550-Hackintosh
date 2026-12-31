@@ -12,7 +12,7 @@ This builds the driver, the menu bar app, the settings pane and the installer, p
 - `XPS_ADHOC_SIGN=1` signs without a certificate. Without it, the script looks for a certificate of your own.
 - `XPS_HOLD_READY=1` leaves the zip where it is, and doesn't make a disk image.
 
-The same script runs on GitHub's Macs for every change: [`.github/workflows/build.yml`](../.github/workflows/build.yml). The downloads on the Releases page come from there.
+The same script runs on GitHub's Macs for every change: [`.github/workflows/build.yml`](../.github/workflows/build.yml). The downloads on the Releases page come from there. A new version is a release with a new tag such as `v1.1`: the Mac builds it and puts the zip on that release a few minutes later.
 
 ## Where things are
 

@@ -88,9 +88,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: EFI-XPS9550-READY
-      - name: Draft release
+      - name: Put the download on the release of this tag
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" --draft --verify-tag --title "${TAG#v}" --notes "See CHANGELOG.md" EFI-XPS9550-READY.zip EFI-XPS9550-READY.zip.sha256
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --verify-tag --title "${TAG#v}" --notes "See CHANGELOG.md"
+          gh release upload "$TAG" EFI-XPS9550-READY.zip EFI-XPS9550-READY.zip.sha256 --clobber
