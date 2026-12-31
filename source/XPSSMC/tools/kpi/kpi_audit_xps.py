@@ -92,6 +92,8 @@ def script_ranges(text):
     return added, osmin, osadd
 
 
+BRCM = ('AirportBrcmFixup.kext', 'BrcmFirmwareData.kext', 'BrcmPatchRAM3.kext', 'BrcmBluetoothInjector.kext')
+
 def main(argv):
     if len(argv) != 5:
         sys.exit(__doc__.split('\n')[2])
@@ -141,6 +143,9 @@ def audit(cfgp, efik, pay, script, tmp):
     named = set()
     for e in add:
         named.add(e['BundlePath'].split('/')[0])
+        if e['BundlePath'] == 'SimpleHDA.kext' and not e['Enabled'] and 'SimpleHDA.kext' not in copies:
+            print('kpi1 note: SimpleHDA.kext is not in this package (Finish My EFI.command gets it)')
+            continue
         if not e.get('ExecutablePath'):
             continue
         lo, hi = e.get('MinKernel') or '', e.get('MaxKernel') or ''
@@ -159,6 +164,8 @@ def audit(cfgp, efik, pay, script, tmp):
             want('older', e, *osadd[top])
         elif top in added:
             want('now', e, added[top][0] or FLOOR_NOW, added[top][1])
+        elif top in BRCM and 'SimpleBCM.kext' not in copies:
+            print('kpi1 note: %s is not used: the Broadcom choice needs SimpleBCM.kext, which is not in this package' % top)
         else:
             fails.append('%s (in %s) has a program, is not in the config, and the install script names no kernel '
                          'range for it' % (top, ', '.join('EFI/OC/Kexts' if d == efik else os.path.relpath(d, pay)
