@@ -31,7 +31,7 @@ if [ ! -d "$BASE" ] || [ ! -w "$BASE" ]; then
 	fail "Collect Logs cannot write to $BASE (it belongs to $(stat -f %Su "$BASE" 2>/dev/null || echo another account))."
 fi
 # cp1: the shared collector block (collect-common), the same in every collector of the project
-# >>> collect-common 1.51 (shared by every collector; edit only build/collect-parity/collect-common.sh, then run sync_common.py)
+# >>> collect-common 1.52 (shared by every collector; edit only build/collect-parity/collect-common.sh, then run sync_common.py)
 # One block, byte-identical in the Acer, XPS, E6230, HP and real-Mac collectors (gate: check_collect_parity.py). Plain
 # /bin/sh with the BSD tools of Mac OS X 10.4 up to macOS 26: no GNU flags (sed -r, grep -P, stat -c, date -d,
 # readlink -f, timeout), no {n} in awk regexes (10.4's awk), nothing that keeps the computer awake, no python3 (on
@@ -39,7 +39,7 @@ fi
 # cc_ and every variable with CC_, so nothing here can clash with the collector's own (1530d lesson: the privacy step's
 # Wi-Fi counter SN reset the progress counter of the same name).
 
-CC_VERSION=1.51
+CC_VERSION=1.52
 CC_DARWIN=$(uname -r 2>/dev/null | cut -d. -f1); case "$CC_DARWIN" in ''|*[!0-9]*) CC_DARWIN=0 ;; esac
 CC_OSV=$(sw_vers -productVersion 2>/dev/null)
 CC_ARCH=$(uname -m 2>/dev/null)
@@ -845,7 +845,7 @@ print "asked back because sound started here: ", $n{here} || 0, "; taken by anot
 @d = @d[-40 .. -1] if @d > 40; print "  $_->[0] $_->[1]$_->[2]\n" for @d; my $x = @k; @k = @k[-120 .. -1] if @k > 120; print "volume, sound quality and connection lines: $x", $x > 120 ? ", the newest 120" : "", "\n"; print "  $_\n" for @k;'
 cc_pods() { if [ -x /usr/bin/perl ]; then LC_ALL=C /usr/bin/perl -e "$CC_PODSP" < "$1"; else echo "(no /usr/bin/perl here)"; fi; }
 
-# cc_eco [file] (cp45a; owner, 31 Dec): one row per Apple
+# cc_eco [file] (cp45a; on request): one row per Apple
 # feature: does this system have it, is it on, what the log shows of it, then its lines. Log lines go through a closed list of words, so no
 # device, person, account, number or file can be in them; kept besides words: error codes. No keys or account names are read, only yes / no
 CC_ECOF='AirDrop|11|sharingd
@@ -997,7 +997,7 @@ cc_devpicks() {
 # console user's DiagnosticReports (+ Retired) and, on 10.4 / 10.5, CrashReporter. cp10x (review cp10v): no folder from the
 # home down may be a link or on another volume; as root a home is read with that user's rights; files are opened without
 # following links or waiting on a FIFO and checked again once open (plain, one name, same file). Only the named fields are
-# written: no paths outside /System, /usr, /Library, no UUIDs; the folders are "system" / "home N". .ips bodies are JSON (12+): JSON::PP, part of the system Perl there; .crash is plain text.
+# written: no paths outside /System, /usr, /Library, no UUIDs; the folders are "system" / "home of userN". .ips bodies are JSON (12+): JSON::PP, part of the system Perl there; .crash is plain text.
 CC_CRPL='
 use strict; $| = 1; my $t0 = time; my $js = eval { require JSON::PP; 1 };
 sub cl { my ($s, $n) = @_; $s = "" unless defined $s; $s = "" if ref $s; utf8::encode($s) if utf8::is_utf8($s);
@@ -1014,10 +1014,10 @@ my ($u0, $g0) = ($>, $));
 sub as { my $u = shift; if ($u0 != 0) { return 1; } $> = 0; $) = $g0; return 1 if $u == 0; my $g = (getpwuid($u))[3]; return 0 unless defined $g;
 	$) = "$g $g"; $> = $u; return $> == $u; }
 my %h; my $chome = eval { (getpwuid((stat("/dev/console"))[4]))[7] }; my $shome = $ENV{SUDO_USER} ? eval { (getpwnam($ENV{SUDO_USER}))[7] } : "";
-my (@f, %n, $hn, $c300); my $now = time;
+my (@f, %n, $hn, $c300); my %un = map { my @x = split /\t/, $_, 2; $x[1] => $x[0] } grep { /\t/ } split /\n/, ($ENV{CC_UT} || ""); my $now = time;
 print "# crash reports of every process, last 7 days, newest first (summaries only). A corpse in the kernel log without a line\n# here left no report, or one skipped below: a wrong clock (flat battery) dates reports wrong. Folders:\n";
 for my $r ("", grep { defined && length && $_ ne "/" && !$h{$_}++ } ($ENV{HOME}, $shome, $chome)) {
-	my $lb = length $r ? "home " . ++$hn : "system"; my $b = length $r ? $r : "/Library"; my @hs = lstat($b); next unless @hs; if (!-d _) { print "#   $lb: not read (its folder is a link)\n"; next; }
+	my ($ho) = $r =~ m{([^/]+)/*$}; my $lb = !length $r ? "system" : $un{$ho} ? "home of user$un{$ho}" : "home " . ++$hn; my $b = length $r ? $r : "/Library"; my @hs = lstat($b); next unless @hs; if (!-d _) { print "#   $lb: not read (its folder is a link)\n"; next; }
 	my $uid = length $r ? $hs[4] : 0; unless (as($uid)) { print "#   $lb: not read (no rights of its user)\n"; next; }
 	for my $q (["DiagnosticReports"], ["DiagnosticReports", "Retired"], ["CrashReporter"]) { my ($d, $ok) = ($b, 1);
 		for my $x ((length $r ? "Library" : ()), "Logs", @$q) { $d .= "/$x"; my @s = lstat($d); if (!@s) { $ok = 0; last; }
@@ -1070,7 +1070,7 @@ print "# reports per process\n", map { sprintf("%5d  %s\n", $n{$_}, $_) } sort {
 '
 cc_crashlist() {
 	mkdir -p crashes
-	if [ -x /usr/bin/perl ]; then /usr/bin/perl -e "$CC_CRPL" 2>/dev/null | cc_vtscrub | LC_ALL=C tr '\001\002' ':=' > crashes/all-reports.txt
+	cc_users; if [ -x /usr/bin/perl ]; then /usr/bin/perl -e "$CC_CRPL" 2>/dev/null | cc_vtscrub | LC_ALL=C tr '\001\002' ':=' > crashes/all-reports.txt
 	else   # no Perl (a later macOS may drop it): the names at least
 		{ echo "# no /usr/bin/perl here: names of the crash reports of the last 7 days only"
 		  for CC_CD in /Library "$HOME/Library"; do
@@ -1172,13 +1172,75 @@ cc_vtscrub() {
 cc_vtlines() {
 	LC_ALL=C grep -a -E '^(20[0-9][0-9]-|[A-Z][a-z][a-z] +[0-9]+ |[(]stopped)' | LC_ALL=C grep -a -v -i -E 'COMMAND=|sudo\[|mediaremote|mediaplayer|now ?playing' | tail -n 400 | cc_vtscrub
 }
-# cc_vacuumtube <dir>: VacuumTube data (VacuumTube thread 17 Dec; owner
+# cp47a (on request): every account is user1, user2 ... in the whole zip, by its number (the first one made is
+# user1), in every place that names one. $CC_UT = "number<TAB>short name" lines. The names themselves go in the privacy pass (cc_unames)
+cc_users() { [ -z "${CC_UT:-}" ] || return 0
+	CC_UT=$({ dscl . -list /Users UniqueID 2>/dev/null | LC_ALL=C awk '$2 >= 501 && $2 < 4000000000 && $1 !~ /^_/ { print $2 "\t" $1 }'
+	  for CC_X in /Users/*; do case "${CC_X##*/}" in (Shared|Guest|'*') continue ;; esac
+		[ -d "$CC_X/Library" ] && [ ! -L "$CC_X" ] && printf '4000000001\t%s\n' "${CC_X##*/}"; done
+	  CC_X=$(stat -f %Su /dev/console 2>/dev/null); case "$CC_X" in (""|root|_*|loginwindow) ;; (*) printf '4000000002\t%s\n' "$CC_X" ;; esac
+	} | LC_ALL=C sort -n | LC_ALL=C awk -F '\t' '!s[$2]++ { print ++n "\t" $2 }'); export CC_UT
+}
+cc_unum() {
+	cc_users; printf '%s\n' "$CC_UT" | LC_ALL=C awk -F '\t' '$2 == ENVIRON["CC_UX"] { print $1; exit }'      # the number of account $CC_UX
+}
+# words the logs use themselves: as a name such a word only goes where a name stands
+CC_UW=" ace admin administrator acer air amy angel apple archive art aspire bash black blue book bridges bug build builder bus case chip core cpu daemon dad data dell demo desktop dev developer disk don dot ed eve family field fields fox game gateway gray green guest hackintosh hidd home host hp inspiron intel ion jack jenkins jo key kit kernel lab lane laptop latitude library link little local lock log login logs long mac macbook macports main major mark max may me media mini mobile mom music my name net new nobody none office old owner page park pat pc peg phone photo photos pip port precision private pro public ray red root ruby runner sat server service shared short sky small snow start steps student studio sun support sys system tab temp test tester the thinkpad tmp trace travis trip ty unknown update use user users video wall web white wifi will win work xcode xps "
+cc_ucommon() { case "$CC_UW" in *" $(printf '%s' "$1" | LC_ALL=C tr 'A-Z' 'a-z') "*) return 0 ;; esac; case "$1" in *[!0-9]*) return 1 ;; esac; return 0; }
+cc_uword() {      # <word> <label>: as a whole word, also with a capital, in capitals and as "Annas-MacBook"
+	[ ${#1} -ge 3 ] && ! cc_ucommon "$1" || return 0
+	CC_UK=w; [ ${#1} -ge 4 ] || CC_UK=wn      # 3 letters: no search in binary files, chance would hit there
+	CC_UC=$(printf '%s' "$1" | LC_ALL=C cut -c1 | LC_ALL=C tr 'a-z' 'A-Z')$(printf '%s' "$1" | LC_ALL=C cut -c2-)
+	CC_UU=$(printf '%s' "$1" | LC_ALL=C tr 'a-z' 'A-Z')      # file sharing writes names of computers in capitals
+	for CC_X in "$1" "$CC_UC" "$CC_UU"; do case " $CC_UV " in *" $CC_X "*) continue ;; esac; CC_UV="$CC_UV $CC_X"
+		cc_plit "$CC_X" "$2" $CC_UK 3; CC_Y=s; [ "$CC_X" != "$CC_UU" ] || CC_Y=S; cc_plit "$CC_X$CC_Y" "${2}s" $CC_UK 3; printf '%s\t%s\n%s\t%ss\n' "$CC_X" "$2" "$CC_X$CC_Y" "$2" >> "$CC_PLIT.u"; done; }
+cc_uname() {      # <short name> <label> [path]: path = only as a home folder
+	for e in / " " '"' "'" ":" ")" "," ";"; do cc_plit "/Users/$1$e" "/Users/$2$e" "" 3; done
+	cc_plit "/Users/$1" "/Users/$2" w 3; cc_plit "\\/Users\\/$1" "\\/Users\\/$2" w 3
+	[ -z "${3:-}" ] || return 0
+	cc_uword "$1" "$2"; ! cc_ucommon "$1" && [ ${#1} -ge 3 ] && return 0
+	for e in 'USER=@' 'LOGNAME=@' 'UserNameKey"="@"' 'UserNameKey" = "@"' '@  staff' '@  admin' '@  wheel' '@ : TTY' '@ (uid' 'reboot by @' 'shutdown by @' 'values set for @' 'login by @'; do
+		cc_plit "${e%%@*}$1${e#*@}" "${e%%@*}$2${e#*@}" w 3; done
+	for e in 0 1 2 3 4 5 6 7 8 9; do cc_plit "$e($1)" "$e($2)" n 3; done; }
+cc_unames() {      # called by the privacy pass, in the folder of the logs
+	cc_users; : > "$CC_PLIT.u"; CC_UN=0; CC_UV=""; CC_X=$(stat -f %Su /dev/console 2>/dev/null); CC_UF=$(CC_UX=$CC_X; export CC_UX; cc_unum)
+	printf '%s\n' "$CC_UT" > "$CC_PLIT.t"
+	while IFS="$(printf '\t')" read -r n u; do [ -n "$u" ] || continue; CC_UN=$n
+		case "$u" in user[0-9]|user[0-9][0-9]) continue ;; esac
+		cc_uname "$u" "user$n"
+		r=$(dscl . -read "/Users/$u" RealName 2>/dev/null | sed -n 's/^RealName: *\(..*\)$/\1/p; /^RealName: *$/{n;s/^ *//p;}' | head -n 1); [ ${#r} -ge 3 ] || continue
+		CC_UK=""; set -f; for e in $r; do cc_ucommon "$e" || CC_UK=1; done; set +f      # "Acer Laptop" as a full name is no name
+		[ -n "$CC_UK" ] || continue
+		cc_plit "$r" "user$n" w 3; cc_uword "${r%% *}" "user$n"; [ "${r##* }" = "${r%% *}" ] || cc_uword "${r##* }" "user$n"
+	done < "$CC_PLIT.t"
+	# accounts of the other systems on this laptop go on counting; other people's folders (a driver maker's build folder in a crash report) are otherN
+	CC_UA='{ gsub(/\\\//, "/"); l = $0; while (match(l, /\/Users\/[A-Za-z0-9._-]+/)) { v = substr(l, RSTART + 7, RLENGTH - 7); l = substr(l, RSTART + RLENGTH); sub(/[.]+$/, "", v)
+		if (v == "" || v ~ /^(Shared|Guest|Deleted|user[0-9]+|[.].*)$/ || s[v]++) continue; if (++c <= 60) print v } }'
+	CC_UO=0; CC_UP=0
+	for CC_UD in ./other-systems .; do [ -d "$CC_UD" ] || continue
+		LC_ALL=C grep -r -h -a -F '/Users' "$CC_UD" 2>/dev/null | LC_ALL=C awk "$CC_UA" | LC_ALL=C sort > "$CC_PLIT.x"
+		while IFS= read -r u; do LC_ALL=C cut -f2 "$CC_PLIT.t" | LC_ALL=C grep -q -x -F -e "$u" && continue
+			if [ "$CC_UD" = . ]; then CC_UP=$((CC_UP + 1)); cc_uname "$u" "other$CC_UP" path; else CC_UO=$((CC_UO + 1)); cc_uname "$u" "user$((CC_UN + CC_UO))"; fi
+			printf '0\t%s\n' "$u" >> "$CC_PLIT.t"; done < "$CC_PLIT.x"; done
+	echo "accounts: $CC_UN on this system (user1 was made first$([ -z "$CC_UF" ] || echo "; user$CC_UF is the one at the screen"))$([ $CC_UO = 0 ] || echo ", $CC_UO more on its other systems"); their names are replaced everywhere" >> privacy.txt
+	rm -f "$CC_PLIT.t" "$CC_PLIT.x"; }
+cc_ufiles() {      # names in names of files and folders
+	[ -s "$CC_PLIT.u" ] || return 0
+	find . -depth -print 2>/dev/null | CC_UL="$CC_PLIT.u" LC_ALL=C awk 'BEGIN { while ((getline x < ENVIRON["CC_UL"]) > 0) { split(x, q, "\t"); if (length(q[1]) > 2) { V[++n] = q[1]; R[n] = q[2] } } }
+	{ k = match($0, /[^\/]*$/); d = substr($0, 1, k - 1); b = c = substr($0, k)
+		for (i = 1; i <= n; i++) { v = V[i]; if (!index(b, v)) continue; o = ""; while ((j = index(b, v)) > 0) {
+			if ((j > 1 ? substr(b, j - 1, 1) : substr(o, length(o), 1)) ~ /[A-Za-z0-9]/ || substr(b, j + length(v), 1) ~ /[A-Za-z0-9]/) { o = o substr(b, 1, j); b = substr(b, j + 1) }
+			else { o = o substr(b, 1, j - 1) R[i]; b = substr(b, j + length(v)) } } b = o b }
+		if (b != c) { print $0; print d b } }' > "$CC_PLIT.x"
+	while IFS= read -r f && IFS= read -r n; do [ ! -e "$n" ] || n="$n-2"; [ -e "$n" ] || mv "$f" "$n" 2>/dev/null; done < "$CC_PLIT.x"; rm -f "$CC_PLIT.x"; }
+
+# cc_vacuumtube <dir>: VacuumTube data (VacuumTube thread 17 Dec; the owner
 #), this system only, into <dir>/vacuumtube/: app.txt (every VacuumTube*.app in /Applications and the
 # homes: versions, upstream version, file(1) architectures, packed or unpacked Frameworks, codesign -dv), per home
 # (userN, no names, homes that are links skipped): VacuumTube.log and the 10.9+ engines' app.log (last 3000 lines), settings.txt (Engine / Transport
 # values, names of the other keys), config.json (every string value hidden, lists shortened: only the switches and
 # numbers stay), the newest 3 crash reports; system-log.txt (lines naming VacuumTube) and extra-apps.txt (ExtraApps cache
-# / replaced names). cp20a (owner 24 Dec): usage.txt (processor use now, three looks),
+# / replaced names). cp20a (the owner 24 Dec): usage.txt (processor use now, three looks),
 # userN/use.txt (starts, page crashes, failures, frame rates and dropped frames added up from app.log). User files: cc_vsafe filter, read as their owner (cc_vread), then cc_vtscrub.
 # NEVER the WebKit data folders (Cookies, LocalStorage, WebsiteData, Caches).
 cc_vacuumtube() {
@@ -1217,7 +1279,7 @@ cc_vacuumtube() {
 	for CC_VH in /Users/*; do
 		[ -L "$CC_VH" ] && continue
 		[ -d "$CC_VH/Library" ] && [ ! -L "$CC_VH/Library" ] || continue; case "$CC_VH" in /Users/Shared|/Users/Guest) continue ;; esac
-		CC_VN=$((CC_VN + 1)); CC_VO="$CC_VD/user$CC_VN"; CC_VL="$CC_VH/Library/Logs/VacuumTube.log"
+		CC_UX=${CC_VH##*/}; export CC_UX; CC_VN=$(cc_unum); CC_VN=${CC_VN:-0}; CC_VO="$CC_VD/user$CC_VN"; CC_VL="$CC_VH/Library/Logs/VacuumTube.log"
 		if cc_vsafe "$CC_VH" "$CC_VL"; then mkdir -p "$CC_VO"
 			{ echo "# ~/Library/Logs/VacuumTube.log (last 3000 lines; addresses cut to host, titles and ids hidden)"
 			  cc_vread "$CC_VH" tail -n 3000 "$CC_VL" 2>/dev/null | cc_vtscrub
@@ -1324,7 +1386,7 @@ cc_vacuumtube() {
 	return 0
 }
 
-# Clean-up (owner 16 Dec, zip the results, delete
+# Clean-up (on request, zip the results, delete
 # the rest, remove old logs from the EFI and keep no more than 3 copies on any OS X volume). Block 1.8.
 CC_KEEP=3
 CC_OURS='5920G-logs-*.zip 5920G-perf-*.txt radio-diag-*.txt 5920G-trackpad-*.txt XPS-logs-*.zip E6230-logs-*.zip VacuumTube-logs-*.zip Touchscreen-logs-*.zip'
@@ -1410,7 +1472,7 @@ cc_newer_kexts() {
 	return 0
 }
 
-# cc_vtonly (cp27a, owner 27 Dec): what a VacuumTube-only bundle needs beside vacuumtube/: which computer, graphics,
+# cc_vtonly (cp27a, on request): what a VacuumTube-only bundle needs beside vacuumtube/: which computer, graphics,
 # sound, drivers and power it runs on. Run inside the bundle folder
 cc_vtonly() {
 	{
@@ -1471,7 +1533,7 @@ cc_netcounters() {
 	for CC_X in tcp ip; do echo; echo "== netstat -s -p $CC_X"; netstat -s -p $CC_X 2>&1 | head -n 300; done
 	echo; echo "== netstat -m"; netstat -m 2>&1 | head -n 80
 }
-# cc_kind: was THIS start Troubleshoot or Release (Install ... EFI)? cp40a, owner 31 Dec 2026. OpenCore writes its version (DBG- or REL-) anew at
+# cc_kind: was THIS start Troubleshoot or Release (Install ... EFI)? cp40a, the owner 31 Dec 2026. OpenCore writes its version (DBG- or REL-) anew at
 # every start, and the boot-args are the running kernel's, so an EFI changed since then does not count. One line; only fixed words of the boot-args
 cc_kind() {
 	local v a k=""
@@ -1525,7 +1587,7 @@ cc_oc_before() {
 	done
 	return 0
 }
-# cc_machine (cp42a; owner, 31 Dec; the 8730G's were
+# cc_machine (cp42a; on request; the 8730G's were
 # called 5920G): CC_MD is what this machine really is, "Aspire 8730G", CC_MN the same for file names, CC_MW how it was found.
 # The maker's number on most of its PCI devices decides (a swapped card changes one of them, a Mac's model name in the EFI
 # none), then the id our EFI left in NVRAM, then a real Mac's model; anything else gets its maker and that number.
@@ -1631,14 +1693,13 @@ CC_PSED=$CC_PDP/s; CC_PLIT=$CC_PDP/l
 # Literal values (this machine's, the networks', the names) are replaced by awk (index(), longest first); only the lines
 # awk then marks with a leading \001 (a MAC-like string or a key word) go through the sed rules: BSD sed's regexes on
 # every line took 11 s for a 30 MB system.log, awk's one test 1 s.
-printf '/^\001/!b\ns/^\001//\n' > "$CC_PSED"; : > "$CC_PLIT"; : > "$CC_PSED.r"; CC_PLRE=""; CC_PLN=0; CC_PLM=0
+printf '/^\001/!b\ns/^\001//\n' > "$CC_PSED"; : > "$CC_PLIT"; : > "$CC_PSED.r"; CC_PLN=0; CC_PLM=0
 CC_H='[0-9A-Fa-f]'; CC_HH="$CC_H$CC_H?"
 cc_plit() {      # cc_plit <value> <replacement> [n] [min length]: replace this literal value everywhere; n = no final check for it
 	[ ${#1} -ge "${4:-4}" ] || return 0
 	CC_PW=""; case "${3:-}" in *w*) CC_PW=w ;; esac
 	CC_PLN=$((CC_PLN + 1))
 	printf '%s\t%s\t%s\t%s\n' "${#1}" "$1" "$2" "$CC_PW" >> "$CC_PSED.r"      # longest first, below
-	CC_PLRE="$CC_PLRE|$(printf '%s\n' "$1" | sed 's/[][\\/.^$*+?(){}|]/\\&/g')"      # awk tests a line with one regex first
 	case "${3:-}" in *n*) ;; *) CC_PLM=$((CC_PLM + 1)); if [ -n "$CC_PW" ]; then printf '\002%s\n' "$1"; else printf '%s\n' "$1"; fi >> "$CC_PLIT" ;; esac
 }
 cc_last4() { echo "$1" | sed 's/.*\(....\)$/\1/'; }
@@ -1673,10 +1734,7 @@ LC_ALL=C grep -r -h -a -i 'serial[^"=]*"[ ]*=[ ]*"[^"]' . 2>/dev/null | LC_ALL=C
 LC_ALL=C awk '{ v = toupper($0); if (!index("0123456789ABCDEF0123456789ABCDEF", v) && !index("12345678901234567890", v)) print }' "$CC_PLIT.v" > "$CC_PLIT.w" && mv -f "$CC_PLIT.w" "$CC_PLIT.v" || cc_pbad "listing the serial numbers"
 while IFS= read -r v; do cc_plit "$v" "…$(cc_last4 "$v")"; done < "$CC_PLIT.v"
 rm -f "$CC_PLIT.v"
-for u in $(dscl . -list /Users UniqueID 2>/dev/null | awk '$2 >= 501 { print $1 }') $CU; do
-	[ ${#u} -ge 2 ] || continue
-	for e in / " " '"' "'" ":" ")"; do cc_plit "/Users/$u$e" "/Users/<user>$e" "" 3; done
-done
+cc_unames
 cc_pstage "device and network names"
 # names of paired devices: a system_profiler heading right above an "Address:" line, DeviceCache "Name = ", PodsState name
 CC_APO=$(printf '\342\200\231')
@@ -1747,20 +1805,19 @@ rm -f "$CC_PLIT.s"
 # 1530b: the computer name, the local host name (X.local and X, the host field of every syslog line) and the console
 # user's full name become "This Laptop" (3 characters or more)
 CC_PCN=$(scutil --get ComputerName 2>/dev/null); CC_PLH=$(scutil --get LocalHostName 2>/dev/null)
-CC_PRN=$(dscl . -read "/Users/${CU:-$USER}" RealName 2>/dev/null | sed -n 's/^RealName: *\(..*\)$/\1/p; /^RealName: *$/{n;s/^ *//p;}' | head -n 1)
 # (the host name as one word, This-Laptop, so a syslog line keeps its fields)
-cc_plit "$CC_PCN" "This Laptop" w 3; cc_plit "$CC_PRN" "This Laptop" w 3
+cc_plit "$CC_PCN" "This Laptop" w 3
 [ ${#CC_PLH} -ge 3 ] && { cc_plit "$CC_PLH.local" "This-Laptop.local" w 3; cc_plit "$CC_PLH" "This-Laptop" w 3; }
 # 1530 (log pass C): a mounted network volume is named after the share (here the user's name): its mount point goes
 mount 2>/dev/null | sed -n -E 's#^.* on /Volumes/(.*) \((smbfs|afpfs|nfs|webdav|cifs)[,)].*#\1#p' > "$CC_PLIT.m"
-while IFS= read -r v; do [ -n "$v" ] && cc_plit "/Volumes/$v" "/Volumes/(network share)" "" 3; done < "$CC_PLIT.m"     # no pipe: cc_plit sets CC_PLRE
+while IFS= read -r v; do [ -n "$v" ] && cc_plit "/Volumes/$v" "/Volumes/(network share)" "" 3; done < "$CC_PLIT.m"     # no pipe: cc_plit counts
 rm -f "$CC_PLIT.m"
 for h in "$(hostname 2>/dev/null)" "$(hostname -s 2>/dev/null)" "$(echo "$CC_PLH" | tr 'A-Z' 'a-z')"; do
 	case "$h" in ""|localhost|localhost.*) continue ;; esac
 	cc_plit "$h" "This-Laptop" w
 done
 sort -rn "$CC_PSED.r" 2>/dev/null | LC_ALL=C cut -f2- > "$CC_PLIT.l"; rm -f "$CC_PSED.r"
-CC_PLITS="$CC_PLIT.l"; CC_PLRE=${CC_PLRE#|}; export CC_PLITS
+CC_PLITS="$CC_PLIT.l"; export CC_PLITS
 cat >> "$CC_PSED" <<'PRIV'
 s/([0-9A-Fa-f]{1,2}:){5,7}[0-9A-Fa-f]{1,2}/REDACTED/g
 s/([0-9A-Fa-f]{2}-){5,7}[0-9A-Fa-f]{2}/REDACTED/g
@@ -1804,6 +1861,14 @@ CC_PAWK="$CC_HAWK$CC_PMACF
 		if (index(l, " (") && l ~ / \((smbfs|afpfs|nfs|webdav|cifs)[,)]/) return 1
 		return mac(l)
 	}
+	function cn(s,   o, k) {      # another computer or phone that has a name of a person: "Annas-MacBook-Pro", "Anna\342\200\231s iPhone"
+		o = ""
+		while (match(s, /[A-Za-z]+(s-|S-|\047s |\342\200\231s )(MacBook|MACBOOK|iMac|IMAC|Mac[ -]|iPhone|iPad|Apple Watch|AirPods|Laptop|PC|Aspire|ASPIRE|Acer|ACER|Dell|DELL|XPS|Latitude|LATITUDE)/)) {
+			k = substr(s, RSTART, RLENGTH); o = o substr(s, 1, RSTART - 1); s = substr(s, RSTART + RLENGTH)
+			if (k !~ /^(user[0-9]|other[0-9]|Apple|This|That|It|the|it|this|macOS|[Ll]aptop|[Ss]ystem)/) { match(k, /(s-|S-|\047s |\342\200\231s )/); k = "someone" substr(k, RSTART) }
+			o = o k }
+		return o s
+	}
 	function v4(s,   o, pre, k, a, i, ok) {
 		o = ""
 		while (match(s, /[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*/)) {
@@ -1843,6 +1908,7 @@ CC_PAWK="$CC_HAWK$CC_PMACF
 	}
 	function one(l,   v, r, k, o, s, g, i, j) {
 		if (nl && (ln in H)) l = lit(l)
+		if (index(l, "s-") || index(l, "S-") || index(l, "s MacBook") || index(l, "s iMac") || index(l, "s Mac") || index(l, "s iP") || index(l, "s Apple W") || index(l, "s AirPods")) l = cn(l)
 		if (hs || l ~ HP) l = hid(l)
 		if (l ~ SL) l = ser(l)
 		if (index(l, "oc") || index(l, "oord") || index(l, "itude")) l = geo(l)
@@ -1868,8 +1934,7 @@ CC_PAWK="$CC_HAWK$CC_PMACF
 		p = l
 		return trg(l) ? "\001" l : l
 	}
-	BEGIN { lre = ENVIRON["CC_PLRE"]
-		while ((getline x < ENVIRON["CC_PLITS"]) > 0) { nl++; split(x, q, "\t"); LV[nl] = q[1]; LR[nl] = q[2]; LW[nl] = (q[3] == "w") }
+	BEGIN { while ((getline x < ENVIRON["CC_PLITS"]) > 0) { nl++; split(x, q, "\t"); LV[nl] = q[1]; LR[nl] = q[2]; LW[nl] = (q[3] == "w") }
 		while ((getline f < ENVIRON["CC_PFILES"]) > 0) {
 			p = ""; d = 0; hs = 0; ln = 0; split("", H)
 			while ((getline x < (f ".ln")) > 0) H[x + 0] = 1
@@ -1898,6 +1963,7 @@ find . -type f \( -name '*_*.crash' -o -name '*_*.ips' -o -name '*_*.panic' -o -
 	n=$(echo "${f##*/}" | LC_ALL=C sed -E 's/(_[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6})_[^._]+(\.[a-z]+)$/\1\2/')
 	[ "$n" = "${f##*/}" ] || [ -e "${f%/*}/$n" ] || mv "$f" "${f%/*}/$n" 2>/dev/null
 done
+cc_ufiles
 # 1530b: file names with the local host name in them (powerstats_<date>_<host>.diag)
 if [ ${#CC_PLH} -ge 3 ]; then
 	find . -type f -name "*$CC_PLH*" -print 2>/dev/null | while IFS= read -r f; do
@@ -2069,15 +2135,15 @@ cc_privacy() {
 	CC_PF=${CC_PF:-./privacy.txt}; return 1
 }
 
-# <<< collect-common 1.51
+# <<< collect-common 1.52
 trap cc_cleanup EXIT   # cp10z (F1/N2): the kext list copy never stays in /tmp
 cc_kload   # cp10u: kextstat once per run (a 60 s limit); every cc_kgrep after this greps that copy
-# cp27a (owner 27 Dec): EFI5920G_LOG_ONLY=vacuumtube or touchscreen (XPSSMC_LOG_ONLY too) collects only that, into a small zip of its own
+# cp27a (the owner 27 Dec): EFI5920G_LOG_ONLY=vacuumtube or touchscreen (XPSSMC_LOG_ONLY too) collects only that, into a small zip of its own
 ONLY=${XPSSMC_LOG_ONLY:-${EFI5920G_LOG_ONLY:-}}; case "$ONLY" in vacuumtube) OK=VacuumTube ;; touchscreen) OK=Touchscreen ;; performance) OK=Performance ;; wireless) OK=Wireless ;; input) OK=Input ;; *) ONLY=""; OK=XPS ;; esac
 cc_machine; case "$OK" in XPS) OK=$CC_MN ;; *) OK="$CC_MN-$OK" ;; esac      # cp42a: the machine this really is
 O="$BASE/$OK-logs-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$O" && cd "$O" || fail "Couldn't create the folder $(basename "$O") in $BASE: the disk is full or read-only."
-cc_traps "$O" '[ ! -s "$O/.lg/eppo" ] || sysctl -w "machdep.xcpm.epp_override=$(cat "$O/.lg/eppo")" > /dev/null 2>&1; if [ "$(id -u)" = 0 ] && [ -d "$O" ]; then CBO="${SUDO_UID:-$(stat -f %u /dev/console 2>/dev/null)}"; case "$CBO" in [1-9]*) chown -R "$CBO" "$O" 2>/dev/null ;; esac; fi; rm -rf "$O/.lg"'; cc_header collect-xps-logs "cp45c (31 Dec 2026, block 1.51, one search per window)"   # cp1
+cc_traps "$O" 'if [ "$(id -u)" = 0 ] && [ -d "$O" ]; then CBO="${SUDO_UID:-$(stat -f %u /dev/console 2>/dev/null)}"; case "$CBO" in [1-9]*) chown -R "$CBO" "$O" 2>/dev/null ;; esac; fi; rm -rf "$O/.lg"'; cc_header collect-xps-logs "cp47a (31 Dec 2026, block 1.52, one search per window)"   # cp1
 echo "Collecting logs from this laptop into $(basename "$O")…"
 RUN0=$(date +%s); S=0; STOT=19   # priv2: + privacy; cp28a: + hardware, Wi-Fi and Bluetooth, what works
 # cp28a: the performance test is asked for, as on the Acer side. EFI5920G_LOG_PERF=1 / 0 = the app's pop-up was answered; an app that does not ask = left out
@@ -2107,7 +2173,7 @@ lgnote() { local r; r=$(cat "$LG/$1.rc" 2>/dev/null)
 	if [ "$r" = 125 ]; then echo "(the log search for this could not be split into its parts, so this file is incomplete; an empty or short file here does NOT mean nothing happened)" >> "$2"   # cp10z (N4)
 	elif case "$r" in ""|124|137|143) true ;; *) false ;; esac; then echo "(stopped: the log search for this ran out of time, $(cat "$LG/$1.cov" 2>/dev/null | grep . || echo "so this file is cut short"); an empty or short file here does NOT mean nothing happened)" >> "$2"
 	elif [ ! -s "$2" ]; then echo "(nothing of this kind in this boot's log${LGB:+; collected on battery, with shorter searches})" >> "$2"; fi; }
-# cp25a (xps-1224s, owner 25 Dec): from XPSSMC 1.4.20 on, a start without -liludbgall (the Release install) keeps no logs of ours. Say so
+# cp25a (xps-1224s, the owner 25 Dec): from XPSSMC 1.4.20 on, a start without -liludbgall (the Release install) keeps no logs of ours. Say so
 # first, with the dates of the old files. An unknown version or boot-arg list says nothing. @@NOTE: for the app
 REL=""; RTXT="This laptop runs the Release install, which keeps no XPSSMC logs. To record a problem, install again with Troubleshooting, restart, let it happen, then run Collect Logs."
 relver() { cc_kgrep 'org[.]xpssmc[.]kext ' 2>/dev/null | LC_ALL=C sed -n 's/.*org[.]xpssmc[.]kext (\([0-9][0-9.]*\)).*/\1/p' | head -n 1 | awk -F. '{ v = $1 * 10000 + $2 * 100 + $3; if (v >= 10420) print "quiet" }'; }
@@ -2219,7 +2285,7 @@ else rm -f touchscreen-use.txt; echo "(no touch log yet, or it is switched off)"
   echo; echo "== touchscreen and its driver"; ioreg -r -c VoodooI2CTouchscreenHIDEventDriver -d 1 -w0 2>/dev/null | LC_ALL=C grep -a -E '\+-o|"(Product|Transport|VendorID|ProductID|IOClass)"' | grep . || echo "(VoodooI2C is not driving a touchscreen)"
 } > touchscreen-settings.txt 2>&1
 }
-# ---- cp28a (owner 30 Dec): what the Acer side's collectors had and this
+# ---- cp28a (on request): what the Acer side's collectors had and this
 # one lacked: the performance test, hints.txt, quick-look.txt, what-works.txt, what-was-collected.txt, the Wi-Fi and Bluetooth report, the test of
 # trackpad and keys, every device with its driver, the hardware report. ck <what> <works|FAILS|not supported|not tested> <detail>: one check
 CU=$(stat -f %Su /dev/console 2>/dev/null); TAB=$(printf '\t')
@@ -2357,21 +2423,57 @@ gxask() {      # cp31a: asks our own XPSSMC for a look at the chip's speed now, 
 		var s = $.IOServiceGetMatchingService(0, $.IOServiceMatching("XPSSMC")); s ? $.IORegistryEntrySetCFProperty(s, $("xpssmc-command"), $("gfx-load")) : "no XPSSMC"' 2>&1 < /dev/null; }
 gx() { cc_limit "$1" asuser /usr/bin/osascript -l JavaScript -e "$GXJS" "$2" "${3:-}" 2>&1 < /dev/null; }
 
-# cp32a (XPS parity, 30 Dec): does macOS follow its own setting machdep.xcpm.epp_override? If it does, XPSSMC can set it once and nothing has to be repeated. Only in
-# a full performance test, after its timed phases, beside the next steps: 160 (nobody else writes it) for 40 s, then the old value again, also when the run is stopped
-# ($LG/eppo holds it, see cc_traps); a restart clears it anyway. It only sets that one sysctl
-eppl() { local a; a=$(cc_limit 10 ioreg -r -c XPSSMC -d 1 -w0 2>/dev/null | LC_ALL=C sed -n -E 's/^[ |]*"cpu-(hwp|epp)" = "?([^"]*)"?$/cpu-\1: \2/p' | paste -sd'~' - | sed 's/~/; /g')
-	echo "$(date +%H:%M:%S)  $1: ${a:-XPSSMC did not say}; IntelSpeedShiftEPP corrections: $(cc_limit 10 ioreg -r -c IntelSpeedShiftEPP -d 1 -w0 2>/dev/null | sed -n 's/^[ |]*"DriftCorrections" = //p' | head -n 1 | grep . || echo "not running")"; }
-eppq() { local o n=160 h=a0 i=0 k=0 l
-	echo; echo "SPEEDSHIFT: DOES MACOS'S OWN SETTING WORK (epp_override)"; o=$(sysctl -n machdep.xcpm.epp_override 2>/dev/null)
-	case "$o" in ''|*[!0-9]*) echo "(this macOS has no such setting)"; return 0 ;; esac
-	[ "$(id -u)" = 0 ] || { echo "(only an administrator run can test it)"; return 0; }      # root only: the exit trap puts the value back with plain sysctl
-	l=$(eppl "before, setting $o"); echo "$l"; case "$(echo "$l" | LC_ALL=C tr A-Z a-z)" in *"epp 0xa0"*) n=150; h=96 ;; esac
-	echo "$o" > "$LG/eppo"; if ! l=$(sysctl -w "machdep.xcpm.epp_override=$n" 2>&1); then rm -f "$LG/eppo"; echo "(the setting could not be written: $(printf '%s' "$l" | LC_ALL=C tr -cd '\40-\176' | cut -c1-200))"; return 0; fi
-	while [ $i -lt 8 ]; do sleep 5; i=$((i + 1)); l=$(eppl "setting $n"); echo "$l"; case "$(echo "$l" | LC_ALL=C tr A-Z a-z)" in *"epp 0x$h"*) k=$((k + 1)) ;; esac; done
-	sysctl -w "machdep.xcpm.epp_override=$o" > /dev/null 2>&1 && rm -f "$LG/eppo"; sleep 10; eppl "back to $(sysctl -n machdep.xcpm.epp_override 2>/dev/null)"
-	echo "result: the processor had $n (0x$h) in $k of 8 looks; power: $(pmset -g batt 2>/dev/null | sed -n -E 's/^.*(AC Power|Battery Power).*/\1/p' | head -n 1)"; }
-eppend() { local i=0; [ -f "$LG/eppq" ] || return 0; while [ ! -f "$LG/eppq.end" ] && [ $i -lt 120 ]; do sleep 1; i=$((i + 1)); done; cat "$LG/eppq" >> performance.txt; rm -f "$LG/eppq"; }
+# cp46a (Live Text thread, 31 Dec): live-text.txt, how the two Live Text fixes do: LiveTextFix's own counters, the program that reads the pictures, its
+# processor time and the Metal compiler's failures by program. Only counts and names of programs; what a failure says only from Apple's three programs.
+# mlps: name, how many run, their processor seconds, the longest running time in seconds
+mlps() { ps -axo pid=,etime=,time=,comm= 2>/dev/null | LC_ALL=C awk '
+	function sec(x,  a, b, n, i, s, d) { d = 0; if (split(x, b, "-") == 2) { d = b[1] * 86400; x = b[2] } n = split(x, a, ":"); s = 0; for (i = 1; i <= n; i++) s = s * 60 + a[i]; return d + s }
+	{ c = $0; sub(/^ *[0-9]+ +[^ ]+ +[^ ]+ +/, "", c); sub(/^.*\//, "", c); if (c == "mediaanalysisd" || c == "photoanalysisd" || c == "MTLCompilerService") { n[c]++; t[c] += sec($3); e = sec($2); if (e > r[c]) r[c] = e } }
+	END { for (c in n) printf "%s %d %.1f %d\n", c, n[c], t[c], r[c] }'; }
+# The compiler's own lines (read in 25G450, Live Text thread): "Compilation BEGIN|SUCCESS|FAILED (ParentProcessName=TextEdit_8814)", so the program that asked is in the line; the
+# program may log the same failure too, so the larger of the two counts is used. min = in how many different minutes. Names stay only if they are of Apple's shaders
+LTSUM='my ($p, $via, %n, %fs, %fo, %ok, %a, %z, %m, %s, $bad, $t, $sh, %w, %ms, %v); my %own = map { $_ => 1 } qw(mediaanalysisd photoanalysisd MTLCompilerService); my $ok = qr/^(?:air\.|__asm|program_source|MPS)|mbr|media_block_read|\.(?:metal|h)$/i;
+sub fin { if (defined $p && $bad) { $via ? $fs{$p}++ : $fo{$p}++; $m{$p}{substr($t, 0, 16)} = 1; if ($own{$p}) { my @w = sort keys %w; splice(@w, 6) if @w > 6; $s{"$p: $sh" . (@w ? "  [in it: @w]" : "")}++ } } $bad = 0; %w = () }
+while (my $l = <STDIN>) { chomp $l; my $m = $l; my $new = 0;
+	if ($l =~ /^(20[0-9-]{8} [0-9:]{8})[^ ]* +[^ ]+ +([^\[]{1,80})\[([0-9]+):[0-9a-f]+\] ?(.*)$/) { fin(); my $i = $3; ($t, $p, $m, $new, $via) = ($1, $2, $4, 1, 0);
+		if ($p eq "MTLCompilerService" && $m =~ /^\[com\.apple\.xpc/) { $p = undef; next }
+		if ($m =~ /ParentProcessName=([^)]{1,120})\)/) { $p = $1; $p =~ s{.*/}{}; $p =~ s/_[0-9]+$//; $via = 1; $v{$i}{$p}++ } $n{$p}++; $z{$p} = $t; if ($m =~ /Compilation SUCCESS/) { $ok{$p}++; $ms{$p} += $1 if $m =~ /Time ([0-9.]+) ms/; $new = 2 } $new = 2 if $m =~ /Compilation BEGIN/ }
+	next unless defined $p; $a{$p}++ if $m =~ /illegal string literal in .asm/; $w{$1}++ while $m =~ /\b(air\.[a-z0-9_.]{2,60}|\w{0,40}(?:mbr|media_block_read)\w{0,40})/gi;
+	next if $new == 2; next unless $m =~ /\b(fail\w*|error|unable|interrupted|illegal|invalid)\b/i; next if $bad; $bad = 1;
+	$m =~ s{[~\w.-]*/[^\s,;:)]*?([^\s,;:)/]*)(?=[\s,;:)]|$)}{ my $b = $1; $b =~ $ok ? $b : "(path)" }ge; $m =~ s{"([^"]*)"}{ my $q = $1; $q =~ /^\S+$/ && $q =~ $ok ? "\"$q\"" : "\"...\"" }ge;
+	$m =~ s/[0-9A-Fa-f]{8}-[0-9A-Fa-f-]{27}/N/g; $m =~ s/\S*\@\S*/(...)/g; $m =~ s/0x[0-9a-fA-F]+|\b[0-9]+\b/N/g; $m =~ tr/\x20-\x7e//cd; $sh = substr($m, 0, 240) }
+fin(); my (%f, $nf, $na); for (keys %n) { $f{$_} = ($fs{$_} || 0) > ($fo{$_} || 0) ? $fs{$_} : ($fo{$_} || 0); $nf += $f{$_} } $na += $_ for values %a;
+printf "total: %d failures, %d refused lines (illegal string literal in asm)\n", $nf || 0, $na || 0;
+for (sort { $f{$b} <=> $f{$a} || $a cmp $b } keys %n) { printf "  %s: %d failures in %d different minutes, %d refused lines, %d compiled well in %.1f s, %d lines in all, the newest %s\n", $_, $f{$_}, scalar(keys %{ $m{$_} || {} }), $a{$_} || 0, $ok{$_} || 0, ($ms{$_} || 0) / 1000, $n{$_}, $z{$_} }
+my @k = sort { $s{$b} <=> $s{$a} || $a cmp $b } keys %s; if (@k) { print "the failures (up to 5 kinds; numbers, paths and other names left out):\n"; splice(@k, 5) if @k > 5; print "  $s{$_} x $_\n" for @k }
+if (open(my $q, "<", $ARGV[0] || "")) { my $h = 0; while (<$q>) { my ($i, $e, $c) = split; $h++ or print "the MTLCompilerService programs running now, by processor time, and who asked them:\n"; print "  $i: $c of processor time, running for $e, for " . join(", ", map { "$_ ($v{$i}{$_} lines)" } sort { $v{$i}{$b} <=> $v{$i}{$a} || $a cmp $b } keys %{ $v{$i} || {} }) . ($v{$i} ? "" : "(not in this log search)") . "\n" } }'
+livetext() { local x f n b r c v w a s
+	x=$(cc_limit 10 ioreg -l -w0 -d 1 2>/dev/null); f=$(printf '%s\n' "$x" | LC_ALL=C sed -n -E 's/^[ |]*"LiveTextFix" = "([a-z ]*)".*/\1/p' | head -n 1); n=$(printf '%s\n' "$x" | LC_ALL=C sed -n -E 's/^[ |]*"LiveTextFixLines" = ([0-9]+).*/\1/p' | head -n 1)
+	b=$(nvram 4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102:revblock 2>/dev/null | cut -f 2 | LC_ALL=C tr -cd 'a-z,' | cut -c1-60)
+	echo "LIVE TEXT (reading the text in pictures)"
+	echo "LiveTextFix: ${f:-not there (not installed, switched off, or not loaded in this start)}"
+	echo "lines of Apple's graphics programs corrected in memory since the start-up: ${n:-no count}"
+	case " $(sysctl -n kern.bootargs 2>/dev/null) " in *" -ltfoff "*) echo "switched off for this start by the boot-arg -ltfoff" ;; esac
+	case ",$b," in *,media,*) echo "revblock: $b, so the EFI stops macOS's picture analysis and Live Text can't work" ;; ,,) echo "revblock: not set (right: nothing is stopped)" ;; *) echo "revblock: $b" ;; esac
+	c=$(lgcat kboot | LC_ALL=C grep -a -c 'restricting process.*mediaanalysisd'); echo "times the EFI stopped mediaanalysisd in this start: ${c:-0} (only a Troubleshooting install notes it)"
+	v=$(cc_limit 10 asuser /usr/bin/defaults read -g AppleLiveTextEnabled 2>/dev/null < /dev/null); case "$v" in 0) echo "Live Text in System Settings: off" ;; 1) echo "Live Text in System Settings: on" ;; *) echo "Live Text in System Settings: never changed (on)" ;; esac
+	echo; echo "== the programs behind it, processor time (MTLCompilerService ends by itself, so only the ones still running count)"; mlps > "$LG/ml1"
+	for w in mediaanalysisd photoanalysisd MTLCompilerService; do
+		LC_ALL=C awk -v w="$w" -v s="$(($(date +%s) - RUN0))" 'FNR == NR { if ($1 == w) { a = $3; k = 1 } next } $1 == w { h = 1; printf "%s: running (%d), %.0f s of processor time in up to %.0f min", w, $2, $3, $4 / 60; if ($3 >= a) printf ", %.0f s of it in the %.0f min of this run", $3 - a, s / 60; print "" } END { if (!h) print w ": not running" (k ? " any more, it was at the start of this run (" a " s of processor time)" : "") }' "$LG/ml0" "$LG/ml1"; done
+	echo; echo "== the Metal compiler's failures by program, from $(date -r "$LTF" '+%Y-%m-%d %H:%M:%S') on"; lgcat ltx > /dev/null
+	if [ -x /usr/bin/perl ]; then ps -axo pid=,etime=,time=,comm= 2>/dev/null | LC_ALL=C grep '/MTLCompilerService$' | LC_ALL=C awk '{ n = split($3, a, /[-:]/); s = 0; for (i = 1; i <= n; i++) s = s * 60 + a[i]; print s, $1, $2, $3 }' | sort -rn | head -n 12 | cut -d " " -f 2- > "$LG/mlp"; /usr/bin/perl -e "$LTSUM" "$LG/mlp" < "$LG/ltx" > "$LG/lts"; cat "$LG/lts"; else echo "(no /usr/bin/perl here)"; fi
+	set -- $(LC_ALL=C awk '/^  (media|photo)analysisd: [0-9]+ failures/ { s += $2; if ($5 > m) m = $5 } END { print s + 0, m + 0 }' "$LG/lts" 2>/dev/null); s=${1:-0}; a=${2:-0}
+	r=$(cat "$LG/ltx.rc" 2>/dev/null)
+	[ "$CC_DARWIN" = 25 ] || return 0
+	case ",$b," in *,media,*) ck "Live Text" FAILS "the EFI still stops macOS's picture analysis"; return 0 ;; esac
+	if [ -z "$f" ]; then ck "Live Text" "not tested" "LiveTextFix is not in this start"
+	elif [ "$f" != active ]; then ck "Live Text" FAILS "LiveTextFix is loaded but could not start"
+	# four of Apple's sources keep lines the fix leaves alone (mbr, media_block_read), so a few failures are expected; without the fix they never end (40,516 in 31 minutes)
+	elif [ $s -ge 100 ] || { [ $s -ge 20 ] && [ $a -ge 10 ]; }; then ck "Live Text" FAILS "$s failed compiles by the picture analysis, they keep coming; see live-text.txt"
+	elif [ $s -gt 0 ] && [ "${n:-0}" = 0 ]; then ck "Live Text" FAILS "$s failed compiles by the picture analysis and no line corrected; see live-text.txt"
+	elif [ "${n:-0}" = 0 ]; then ck "Live Text" "not tested" "the fix is ready, no picture has been read yet"
+	elif [ "$r" != 0 ]; then ck "Live Text" "not tested" "$n lines corrected, but the log search did not finish"
+	else ck "Live Text" works "$n lines corrected, $([ $s = 0 ] && echo "no failed compile by the picture analysis" || echo "$s failed compile(s) that did not go on; see live-text.txt")"; fi; }
 
 # fr_sum <stalls|all> : log show --signpost --style compact lines -> a summary, one block per start-up
 fr_sum() { LC_ALL=C awk -v mode="$1" '
@@ -2447,20 +2549,77 @@ fr_sum() { LC_ALL=C awk -v mode="$1" '
 	}'; }
 # fr_to <"YYYY-MM-DD HH:MM:SS">: drop later lines, because log show did not apply its --end (bundle 164518: 11 minutes too many)
 fr_to() { LC_ALL=C awk -v e="$1" 'substr($0, 1, 19) <= e'; }
-# fr_stack: 5 seconds of what WindowServer's threads do (function names only), root. Only while Screen Sharing runs: it was in
-# 4 of 5 late frames on 31 Dec, and the frame records can't tell work from waiting.
-fr_stack() { local t="${LG:-/tmp}/ws.stack"
-	pgrep -x "Screen Sharing" >/dev/null 2>&1 || { echo "(Screen Sharing was not open)"; return 0; }
-	tmo 90 spindump WindowServer 5 10 -onlyTarget -noBinary -timelimit 60 -o "$t" >/dev/null 2>&1
-	[ -s "$t" ] || { echo "(no sample)"; return 0; }
-	LC_ALL=C awk '/^Process: /{ p = 1 } /^ *Binary Images:/{ p = 0 } p && !/^(Path|UUID|Parent|Responsible|Architecture|Shared Cache):/' "$t" | cut -c1-220 | head -n 700; rm -f "$t"; }
+# fr_agg <program names with | between them> <file>: spindump text or one of macOS's resource reports -> per program its functions with sample counts,
+# complete. (The raw tree of WindowServer alone is several thousand lines; frames3 kept 700 and lost half of the samples, 31 Dec 233434.)
+#   "alone"  = the function itself was running or waiting; "kernel" and other frames without a name get their nearest named caller
+#   "with everything it calls" = once per sample, however often it calls itself
+#   "where the time splits up" = the tree, only branches with 3 % or more and only where the count changes
+# Threads that others waited for come last, with what they were doing, whatever program they belong to. Function names only.
+fr_agg() { LC_ALL=C awk -v want="$1" '
+	BEGIN { nw = split(want, a, "|"); for (i = 1; i <= nw; i++) W[a[i]] = 1; sp = "          "; for (i = 1; i <= 5; i++) sp = sp sp; low = "^(kernel|mach_msg|IOConnectCall|io_connect|[A-Za-z0-9._]+:[0-9]+$)" }
+	function fn(s) { sub(/ *\[0x[0-9a-f]*\].*$/, "", s)
+		if (s ~ /^\?\?\?/) { sub(/^\?\?\? *\(?/, "", s); sub(/\)$/, "", s); if (s ~ /^kernel [+] /) return "kernel"; sub(/ [+] /, ":", s); return s }          # file:place
+		sub(/ \([^()]* \+ [0-9]+\)$/, "", s); gsub(/std::__1::/, "", s); return substr(s, 1, 170) }
+	function bare(s) { sub(/ \+ [0-9]+$/, "", s); return s }
+	function emit(i,  own, who, k) { if (i > 1) kid[i - 1] += cnt[i]; own = cnt[i] - kid[i]; if (own <= 0) return
+		who = bn[i]; if (who ~ low) { for (k = i - 1; k >= 1; k--) if (bn[k] !~ low) break; if (k >= 1) who = who "  <  " bn[k] }
+		if (st[i] != "") who = who "  " st[i]
+		if (inw) S[P SUBSEP who] += own
+		T[tid SUBSEP who] += own; if (st[i] ~ /^\(running/) R[tid] += own; else if (st[i] ~ /^\(waits/) B[tid] += own }
+	function upto(c) { while (top >= 1 && col[top] >= c) { emit(top); top-- } }
+	FNR == 1 { upto(0); pass++; P = ""; inw = 0; use = 0 }      # pass 1: the programs asked for; pass 2: only the threads they waited for, in the others
+	/^(Process|Powerstats for): / { upto(0); use = 0; P = $0; sub(/^[A-Za-z ]*: */, "", P); PN = P; sub(/ *\[[0-9]+\].*$/, "", PN); inw = (PN in W); tid = "-"; if (pass == 2 && inw) P = ""; use = (pass == 1 && inw)
+		if (use && !(P in seen)) { seen[P] = 1; order[++np] = P }; next }
+	use && /^(Num samples|CPU Time|Footprint|Num threads|On Behalf Of|Time Since Fork): / { H[P] = H[P] "  " $0 "\n"; next }
+	/^ *Binary Images:/ { upto(0); P = ""; use = 0; next }
+	P != "" && /^ *Thread 0x/ { upto(0); tid = $2; use = (pass == 1 ? inw : (tid in HT)); if (!use) next; TP[tid] = P; if (match($0, /Thread name "[^"]*"/)) TN[tid] = substr($0, RSTART + 12, RLENGTH - 12); if (inw) thr[P] = thr[P] " " tid; next }
+	use && /^ *\*?[0-9]+ +[^ ]/ {
+		match($0, /^ *\*?/); c = RLENGTH; y = substr($0, c + 1); match(y, /^[0-9]+/); v = substr(y, 1, RLENGTH) + 0; y = substr(y, RLENGTH + 1); sub(/^ +/, "", y)
+		upto(c); if (y ~ /^<User/) next; if (y ~ /^<Kernel/) y = "??? (kernel + 0)"
+		top++; col[top] = c; cnt[top] = v; kid[top] = 0; nm[top] = fn(y); bn[top] = bare(nm[top]); st[top] = ""
+		if (match(y, /\((running|runnable|blocked|uninterruptible|suspended).*$/)) { z = substr(y, RSTART); if (match(z, /thread 0x[0-9a-f]+/)) { h = substr(z, RSTART + 7, RLENGTH - 7); if (inw) HT[h] += v }
+			if (z ~ /waiting for/) { sub(/^.*waiting for /, "", z); sub(/ *thread 0x.*$/, "", z); sub(/\)$/, "", z); z = "(waits for " z ")" } else sub(/\).*$/, ")", z); st[top] = z }
+		if (top == 1) TT[tid] += v
+		if (inw) { if (top == 1) { tot[P] += v; full = v; shown = 0; last[0] = 0 } 
+			for (k = top - 1; k >= 1; k--) if (bn[k] == bn[top]) break; if (k < 1) I[P SUBSEP bn[top]] += v
+			dep[top] = top > 1 ? dep[top - 1] : 0; if (top > 1 && par[top - 1] != v && par[top - 1] > 0) dep[top]++ ; par[top] = v
+			if (v * 33 >= full && v >= 2 && (top == 1 || v != cnt[top - 1])) { line[++nl] = sprintf("%s%d  %s", substr(sp, 1, 2 * dep[top]), v, nm[top] (st[top] == "" ? "" : "  " st[top])); lp[nl] = P; lt[nl] = tid } } }
+	END { upto(0)
+		for (i = 1; i <= np; i++) { P = order[i]; N[P] = i; printf "0 %d 0 0\t%s, %d samples\n", i, P, tot[P]; m = split(H[P], a, "\n"); for (k = 1; k < m; k++) printf "0 %d 1 %d\t%s\n", i, -k, a[k]
+			m = split(thr[P], a, " "); for (k = 1; k <= m; k++) printf "0 %d 2 %d\t  thread %s %s: %d samples, caught running %d, waiting for another thread %d\n", i, TT[a[k]], a[k], TN[a[k]], TT[a[k]], R[a[k]], B[a[k]] }
+		for (q in S) { split(q, a, SUBSEP); printf "0 %d 3 %d\t%6d  %s\n", N[a[1]], S[q], S[q], a[2] }
+		for (q in I) { split(q, a, SUBSEP); printf "0 %d 4 %d\t%6d  %s\n", N[a[1]], I[q], I[q], a[2] }
+		for (i = 1; i <= nl; i++) printf "0 %d 5 %d\t   %s\n", N[lp[i]], -i, line[i]
+		for (h in HT) { printf "1 %s 0 0\tthread %s %s of %s, waited for in %d samples, was in:\n", h, h, TN[h], (h in TP ? TP[h] : "a program this recording does not hold"), HT[h]
+			for (q in T) { split(q, a, SUBSEP); if (a[1] == h) printf "1 %s 1 %d\t%6d  %s\n", h, T[q], T[q], a[2] } } }
+	' "$2" "$2" | LC_ALL=C sort -k1,1n -k2,2 -k3,3n -k4,4nr | LC_ALL=C awk -F '\t' '
+	{ split($1, k, " "); s = k[1] " " k[2] " " k[3]; if (s != ls) { n = 0; ls = s
+			if (k[1] == 0 && (k[3] == 0 || k[3] > 2)) print (k[3] == 0 ? "-- " $2 : (k[3] == 3 ? "  alone:" : (k[3] == 4 ? "  with everything it calls:" : "  where the time splits up (3 % and more):")))
+			if (k[1] == 1 && !w) { w = 1; print "-- threads that others waited for" } }
+		if (k[1] == 0 && k[3] == 0) next
+		lim = (k[1] == 1 ? 12 : (k[3] == 2 ? 30 : (k[3] == 3 ? 70 : (k[3] == 4 ? 150 : 200))))
+		if (++n <= lim) print substr($2, 1, 280) }'; }
+# fr_win: the windows on screen from front to back: program, level, size and place in points. No titles, no contents.
+fr_win() { cc_limit 10 asuser /usr/bin/osascript -l JavaScript -e 'ObjC.import("CoreGraphics"); ObjC.import("Foundation");
+var l = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1, 0))) || [], o = [];
+for (var i = 0; i < l.length && i < 80; i++) { var w = l[i], b = w.kCGWindowBounds || {};
+  o.push("  " + w.kCGWindowOwnerName + ", level " + w.kCGWindowLayer + ", " + b.Width + " x " + b.Height + " at " + b.X + "," + b.Y + (w.kCGWindowAlpha == 1 ? "" : ", alpha " + w.kCGWindowAlpha)); }
+o.join("\n")' 2>&1 < /dev/null | cut -c1-160; }
+# fr_stack: record 5 seconds of what every program's threads do, root. All programs, because the threads WindowServer waits for can be in any
+# of them (31 Dec: a lock in the graphics driver). Only records: reading it takes seconds of processor time and would spoil the speed test.
+fr_stack() { if pgrep -x "Screen Sharing" >/dev/null 2>&1; then echo "Screen Sharing was open"; else echo "Screen Sharing was not open"; fi
+	echo "windows on screen, front to back:"; fr_win
+	tmo 90 spindump WindowServer 5 10 -noBinary -timelimit 60 -o "$LG/ws.stack" >/dev/null 2>&1; }
+# fr_show: what fr_stack noted, then the recording read: WindowServer, Screen Sharing and the threads they waited for, function names only
+fr_show() { cat "$LG/frstack"; [ -s "$LG/ws.stack" ] || { echo "(no recording)"; return 0; }; fr_agg "WindowServer|Screen Sharing" "$LG/ws.stack"; rm -f "$LG/ws.stack"; }
 # fr_res [folder]: macOS's own reports on programs that used too much processor time or woke it too often. They hold function names with counts,
-# also from days before the run. WindowServer and Screen Sharing only, the last 4 days, newest first, 5 of each at most.
+# also from days before the run. WindowServer and Screen Sharing only, the last 4 days, newest first, 5 of each at most. Needs fr_agg (stack.sh).
 fr_res() { local d="${1:-/Library/Logs/DiagnosticReports}" p f f2 n
 	for p in WindowServer "Screen Sharing"; do n=0
 		while IFS= read -r f; do [ -n "$f" ] || continue; n=$((n + 1)); [ $n -le 5 ] || break
 			f2=${f##*/}; echo "== $p, $(printf '%s' "$f2" | LC_ALL=C sed -E 's/^.*_(20[0-9-]{15}).*[.]([a-z_]+)[.]diag$/\1, \2/')"      # without the name: it ends in the computer's name
-			LC_ALL=C awk '/^ *Binary Images:/{ exit } /^(Incident Identifier|Anonymous UUID|Share With Devs|Path|Parent|Responsible|Shared Cache|UUID|Hardware model|Codename):/{ next } { print substr($0, 1, 220) }' "$f" | head -n 400
+			LC_ALL=C awk '/^(Heaviest stack|Powerstats for|Process):?/{ exit } /^(Date|End time|OS Version|On Behalf|Event|Action|CPU|Wakeups|Limit|Duration|Steps|Active cpus|Fan speed)/{ print substr($0, 1, 160) }' "$f" | head -n 30
+			fr_agg "$p" "$f"
 		done <<L
 $(find "$d" -maxdepth 2 -type f -name "${p}_*resource.diag" -mtime -4 2>/dev/null | while IFS= read -r f; do printf '%s\t%s\n' "$(printf '%s' "${f##*/}" | LC_ALL=C sed -E 's/^.*_(20[0-9-]{15}).*$/\1/')" "$f"; done | sort -r | cut -f 2-)
 L
@@ -2518,7 +2677,8 @@ perf_test() {      # performance.txt; <1> = quick
 			/^CPU die temperature:/ { t = $4 } /^Fan: / { f = $2 } /^CPU Plimit:/ { pl = $3 } /^Number of prochots:/ { pr = $4 }
 			END { put() }' "$LG/pm-$n" >> "$LG/samples" 2>/dev/null
 		printf '  %-5s %s\n' "$n" "$(pmset -g batt 2>/dev/null | sed -n -E 's/^.*(AC Power|Battery Power).*/\1/p' | head -n 1), $(ioreg -rc AppleSmartBattery -d 1 -w0 2>/dev/null | awk '/"Voltage" = / { v = $NF } /"Amperage" = / { a = $NF } END { if (length(a) > 10) a = -(709551616 - substr(a, length(a) - 8)); if (a < -1000000) a += 1000000000; if (v) printf "%d mA, %.1f W from or to the battery", a, a * v / 1000000 }')" >> "$LG/pbatt"
-		t=$(cc_limit 10 ioreg -r -c XPSSMC -d 1 -w0 2>/dev/null | LC_ALL=C sed -n -E 's/^[ |]*"cpu-limits" = "([^"]*)".*/\1/p' | head -n 1 | cut -c1-900); [ -z "$t" ] || printf '  %-5s %s\n' "$n" "$t" >> "$LG/plim"      # cp34b: XPSSMC 1.4.26 names what holds the processor back
+		t=$(cc_limit 10 ioreg -r -c XPSSMC -d 1 -w0 2>/dev/null | LC_ALL=C sed -n -E 's/^[ |]*"cpu-limits" = "([^"]*)".*/\1/p' | head -n 1 | cut -c1-900); [ -z "$t" ] || printf '  %-5s %s\n' "$n" "$t" >> "$LG/plim"
+		t=$(cc_limit 10 ioreg -r -c XPSSMC -d 1 -w0 2>/dev/null | LC_ALL=C sed -n -E 's/^[ |]*"cpu-speedshift" = "([^"]*)".*/\1/p' | head -n 1 | cut -c1-400); [ -z "$t" ] || printf '  %-5s %s\n' "$n" "$t" >> "$LG/pss"      # cp34b: XPSSMC 1.4.26 names what holds the processor back
 		[ -z "$l$(lpm)" ] || LOW="$LOW $n "      # the charger can go in or out while it runs
 		rm -f "$LG/pm-$n"; }
 	PMS=$(cc_limit 10 powermetrics -h 2>&1 < /dev/null | LC_ALL=C awk '/^ +(cpu_power|gpu_power|smc|thermal) / { s = s (s == "" ? "" : ",") $1 } END { print s }'); PMS=${PMS:-cpu_power,gpu_power}
@@ -2526,7 +2686,7 @@ perf_test() {      # performance.txt; <1> = quick
 	NOM=$(sysctl -n hw.cpufrequency 2>/dev/null); case "$NOM" in ''|*[!0-9]*) NOM=2600000000 ;; esac; NOM=$((NOM / 1000000))
 	case "${EFI5920G_LOG_ASK:-}" in /*) [ -d "$EFI5920G_LOG_ASK" ] && ASKD=$EFI5920G_LOG_ASK ;; esac
 	psay "Performance test - $(date)"; P0=$(pwr)
-	# owner, 31 Dec, by card (keep the laptop awake while a performance test you started is running). Idle sleep only, the lid still
+	# on request (keep the laptop awake while a performance test you started is running). Idle sleep only, the lid still
 	# sleeps it; it ends with the test, with this script, or after 30 minutes
 	caffeinate -i -t 1800 -w $$ > /dev/null 2>&1 & CAF=$!; CC_JOBS="${CC_JOBS:-} $CAF"; disown $CAF 2>/dev/null
 	psay "$(sw_vers -productName 2>/dev/null) $(sw_vers -productVersion 2>/dev/null) ($(sw_vers -buildVersion 2>/dev/null)), $(sysctl -n hw.model machdep.cpu.brand_string 2>/dev/null | paste -sd, -), $NW threads, $(($(sysctl -n hw.memsize 2>/dev/null) / 1048576)) MB"
@@ -2642,12 +2802,12 @@ perf_test() {      # performance.txt; <1> = quick
 		echo "  held back = CPU Plimit (0 = not held back); brake = PROCHOT events powermetrics counted in that phase (it can miss them: see WHAT HELD THE PROCESSOR BACK); graphics MHz: - = not measured, else the highest reading (powermetrics, unit inferred)"
 		echo; echo "BATTERY AND CHARGER after each phase"; cat "$LG/pbatt" 2>/dev/null
 		[ ! -s "$LG/plim" ] || { echo; echo "WHAT HELD THE PROCESSOR BACK, read at the end of each phase (XPSSMC; \"last 30 s\" can reach into the phase before)"; cat "$LG/plim"; }
+		[ ! -s "$LG/pss" ] || { echo; echo "SPEED SHIFT, read at the end of each phase (XPSSMC cpu-speedshift; in the first 5 minutes after a start \"not on\" can pass by itself)"; cat "$LG/pss"; }
 		[ -s "$LG/gchk" ] && { echo; echo "GRAPHICS CHIP"; grep "^INFO" "$LG/gchk" | awk -F'\t' '{ printf "  %s: %s\n", $2, $3 }'; }
 		echo; echo "limits after: $(pmset -g therm 2>/dev/null | grep -v '^Note' | sed 's/^[ 	]*//' | paste -sd, - | cut -c1-300)"
 		echo; echo "TOP PROCESSES"; cat "$LG/ptop"
 		echo; echo "RAW: phase second watts MHz highest-MHz graphics-MHz graphics-busy fastest-graphics-step C fan plimit prochots cores-active graphics-HW"; cat "$LG/samples"; } >> "$PF" 2>/dev/null
-	[ -n "$PQ" ] || { ( eppq > "$LG/eppq" 2>&1; : > "$LG/eppq.end"; kill $CAF 2>/dev/null ) & CC_JOBS="${CC_JOBS:-} $!"; }
-	[ -z "$PQ" ] || kill $CAF 2>/dev/null
+	kill $CAF 2>/dev/null
 	cat "$CKF" >> "$LG/works"; rm -f "$LG"/wa* "$LG"/wb* "$LG/wone"
 	return 0
 }
@@ -2751,7 +2911,7 @@ input_test() {      # input-test.txt: seven small tasks of 12 seconds; only numb
 	cat "$CKF" >> "$LG/works"; CKF=""
 }
 # cp31a: wrong lines in the first bundle with these pages (31 Dec 05:44): efi-options.txt has tabs, both battery readings at one moment
-# cp30a (owner, 30 Dec; what the logs thread had to dig for or could not find in the bundles of 26 and
+# cp30a (on request; what the logs thread had to dig for or could not find in the bundles of 26 and
 # 27 Dec): xps-tracking.txt, undervolt.txt, power-after.txt
 # gfxsum <file with pwpkg's lines>: deep idle, light idle, busy, package idle (percent), package watts, highest deep idle, lowest busy, samples.
 # The second figure of "GPU 0 C-state residency" is the deepest idle state (RC6)
@@ -2827,7 +2987,7 @@ starts() {
 	done < "$LG/last"
 	[ $n -gt 0 ] || echo "(macOS lists no starts)"
 }
-# cp43a (owner, 31 Dec; bundle 204257, first start with Troubleshoot: 151 s until the screen was ready, 15 with Release):
+# cp43a (on request; bundle 204257, first start with Troubleshoot: 151 s until the screen was ready, 15 with Release):
 # start-timeline.txt, when each step of this start came, beside the same laptop's Release start of 31 Dec 17:06. Times, counts and driver names only
 tline() {
 	local a f v w=""; v=" $(sysctl -n kern.bootargs 2>/dev/null) "
@@ -3040,6 +3200,7 @@ Power, sleep and hibernation|power.txt hibernate.txt power-before.txt power-afte
 Deep idle, sleeps, starts, power|xps-tracking.txt start-timeline.txt undervolt.txt xpssmc.txt
 Wi-Fi and Bluetooth report|radio.txt wifi-link.txt
 Apple features|ecosystem.txt airdrop.txt continuity.txt
+Live Text|live-text.txt
 Sound|audio-jack.txt music-audio.txt
 Camera|webcam.txt
 Graphics and screens|displays
@@ -3074,7 +3235,7 @@ elif [ "$ONLY" = touchscreen ]; then
 	rm -rf "$LG"; step 'privacy (serial numbers and IDs shortened)'; cc_onlyend "$O"
 elif [ -n "$ONLY" ]; then      # cp28a: performance, wireless, input
 	{ sw_vers; sysctl -n hw.model machdep.cpu.brand_string hw.memsize kern.boottime 2>/dev/null; uptime; echo; echo "== drivers"; cc_kgrep -v 'com[.]apple[.]' || echo "(none listed)"; } > this-computer.txt 2>&1
-	case "$ONLY" in performance) STOT=$((PSTEPS + 1)); perf_test "$QUICK"; eppend; [ ! -s "$LG/frwork.txt" ] || { echo; cat "$LG/frwork.txt"; } >> performance.txt ;;
+	case "$ONLY" in performance) STOT=$((PSTEPS + 1)); perf_test "$QUICK"; [ ! -s "$LG/frwork.txt" ] || { echo; cat "$LG/frwork.txt"; } >> performance.txt ;;
 	wireless) STOT=3; step "the Wi-Fi and Bluetooth part of the log (a few minutes)"; lgo radio --last 6h --style compact --predicate "$RADQ"; lgcat radio > /dev/null
 		step "the state of Wi-Fi and Bluetooth"; radio_report; cc_limit 60 cc_netcounters > network-counters.txt 2>&1 ;;
 	input) STOT=9; input_test ;; esac
@@ -3096,9 +3257,9 @@ sub stand { my $l = shift;
 adown() { ifconfig -a 2>/dev/null | LC_ALL=C awk '$1 == "ether" || $1 == "inet" || $1 == "inet6" { printf "%s ", $2 }'; }
 wdvals() { tmo 30 ioreg -l -w0 2>/dev/null | LC_ALL=C grep -oE '"(ITLAWDL|ItlwmX|ItlwmWCL|ItlwmAWDL)[A-Za-z0-9]*" = .*' | LC_ALL=C cut -c1-6000 | LC_ALL=C sort -u; }
 if [ "$CC_DARWIN" -ge 20 ] && [ -z "$ONLY" ]; then wdvals > "$LG/wdv0"; WDT0=$(date +%H:%M:%S); fi      # first of all: the driver only keeps its last 64 seconds and 3 stalls
+mlps > "$LG/ml0"
 # cp34b: first of all, because frames that were on time are only kept in memory for some minutes
 [ "$CC_DARWIN" -lt 19 ] || lgo frnow --start "$(date -r $((RUN0 - 180)) '+%Y-%m-%d %H:%M:%S')" --end "$(date -r $RUN0 '+%Y-%m-%d %H:%M:%S')" --signpost --style compact --predicate 'subsystem == "com.apple.SkyLight"'
-[ "$CC_DARWIN" -lt 19 ] || { fr_stack > "$LG/frstack" 2>/dev/null & FRST=$!; CC_JOBS="${CC_JOBS:-} $!"; }
 { sw_vers; uname -a; sysctl -n machdep.cpu.brand_string hw.model hw.memsize kern.boottime; uptime
   echo "boot-args: $(nvram boot-args 2>/dev/null | cut -f2-)"
   nvram -p 2>/dev/null | grep -i -E 'xpssmc|opencore|csr-active|boot-args|bluetooth'
@@ -3133,19 +3294,20 @@ pwread() {      # pwread [battery readings, 5 s apart] [powermetrics samples of 
 	wait "$m" 2>/dev/null
 	# cp38a: where the battery's power goes, both read in the same seconds
 	v=$(ioreg -r -c AppleBacklightDisplay -d 1 -l -w0 2>/dev/null | sed -n 's/.*"brightness"={\([^}]*\)}.*/\1/p' | head -n 1 | tr -d '"')
-	awk -v br="$v" 'FNR == NR { if ($5 ~ /^-?[0-9.]+$/) { n++; s -= $5 } next } /package power/ { v = $0; sub(/^.*: */, "", v); k++; q += v }
-		END { if (n && k && s > 0) { b = s / n; p = q / k; printf "WHERE IT GOES: the battery gives %.1f W, the processor package (with its graphics) takes %.1f W, so %.1f W (%.0f %%) go to the rest: screen, memory, SSD, Wi-Fi, fans, conversion%s\n", b, p, b - p, 100 * (b - p) / b, (br != "" ? "; brightness " br : "") }
+	awk -v br="$v" 'FNR == NR { if ($3 ~ /^-?[0-9]+$/ && $4 > 0) { n++; s -= $3 * $4 / 1000000 } next } /package power/ { v = $0; sub(/^.*: */, "", v); k++; q += v }
+		END { if (n && k && s > 0) { b = s / n; p = q / k; printf "WHERE IT GOES: the battery gives %.1f W (average of the gauge), the processor package (with its graphics) takes %.1f W, so %.1f W (%.0f %%) go to the rest: screen, memory, SSD, Wi-Fi, fans, conversion%s\n", b, p, b - p, 100 * (b - p) / b, (br != "" ? "; brightness " br : "") }
 			else print "WHERE IT GOES: not known, one of the two readings is missing" }' "$LG/pwr0" "$LG/pm"
 	pwpkg "$M samples of 10 s"; rm -f "$LG/pwr0"
 }
 [ -n "$GUI" ] && echo "@@STEP $S/$STOT a power reading (1 minute on battery)" || echo "Reading the power use (1 minute on battery)…"
 pwread > power-before.txt 2>&1
+[ "$CC_DARWIN" -lt 19 ] || { fr_stack > "$LG/frstack" 2>/dev/null & FRST=$!; CC_JOBS="${CC_JOBS:-} $!"; }
 # 2.8.3 (22:25 log: load average 183 seven minutes after boot): what is using the processors
 { echo "== top (CPU)"; top -l 2 -s 2 -o cpu -n 20 -stats pid,command,cpu,time,threads,state 2>/dev/null | awk '/^PID/{n++} n==2'
   echo "== kernel_task threads, wired memory"; vm_stat 2>/dev/null | head -n 12 ; } > cpu-load.txt 2>&1
 pmset -g batt > "$LG/batt0" 2>&1   # cp10f: compared with the end of the run in cpu-load.txt
 ps -axo pid,etime,time,%cpu,command 2>/dev/null | grep -E '[c]orespotlightd|[m]ds_stores|/[m]ds( |$)' > "$LG/sp0"   # cp10h: spotlight/corespotlight.txt
-if [ -n "$PERF" ]; then STOT=$((STOT + PSTEPS)); perf_test "$QUICK"; if [ -s performance.txt ]; then PERFW="collected"; else PERFW="FAILED: it ended without a report"; fi; fi   # cp28a: before the log searches start
+if [ -n "$PERF" ]; then STOT=$((STOT + PSTEPS)); [ -z "${FRST:-}" ] || wait $FRST 2>/dev/null; perf_test "$QUICK"; if [ -s performance.txt ]; then PERFW="collected"; else PERFW="FAILED: it ended without a report"; fi; fi   # cp28a: before the log searches start
 step "the list of drivers"
 if [ "$CC_DARWIN" -ge 20 ]; then cc_limit 120 kmutil showloaded --list-only > kexts-all.txt; else cc_kgrep "" > kexts-all.txt; fi   # 17 Dec: an XPS Terminal run stopped here (load 36-48 after boot); cp10p: kextstat only before Big Sur (a kmutil timeout no longer also runs kextstat)
 { echo "# BlueToolFixup patterns in bluetoothd (legacy > 0 on 15.4+ = code changed that should not be; xps-wl1)"
@@ -3327,6 +3489,8 @@ pend=""; if [ -n "$pbt" ]; then pend=$pbt; for f in $(ls -t /var/db/diagnostics/
 	m=$(stat -f %m "$f" 2>/dev/null); case "$m" in ''|*[!0-9]*) continue ;; esac; [ "$m" -lt $((pbt - 5)) ] && { pend=$m; break; }; done
 	pst=$((pbt - 3600)); [ $((pend - 2400)) -ge "$pst" ] || pst=$((pend - 2400)); fi
 [ -n "$pbt" ] && lgo prev --style compact --start "$(date -r $pst '+%Y-%m-%d %H:%M:%S')" --end "$(date -r "$pbt" '+%Y-%m-%d %H:%M:%S')" --predicate 'process == "kernel" OR process == "WindowServer" OR process == "powerd" OR process == "loginwindow" OR process == "hidd" OR process BEGINSWITH "XPSSMC"'
+LTF=$((RUN0 - 3600 * ${LGH%h})); [ "$CC_BOOT" -le "$LTF" ] || LTF=$CC_BOOT      # this start only: older ones ran without the fix
+lgo ltx --start "$(lgd "$LTF")" --style compact --predicate 'process == "MTLCompilerService" OR eventMessage CONTAINS "MTLCompiler" OR eventMessage CONTAINS "illegal string literal" OR ((subsystem == "com.apple.Metal" OR subsystem == "com.apple.MPS" OR sender BEGINSWITH "Metal") AND eventMessage CONTAINS[c] "compil")'      # cp46a: live-text.txt
 lgo radio --last $LGH --style compact --predicate "$RADQ"   # cp28a: radio.txt
 lgo airdrop --info --last $([ -n "$LGB" ] && echo 1h || echo 2h) --style compact --predicate '(process == "sharingd" AND (category CONTAINS[c] "AirDrop" OR eventMessage CONTAINS[c] "AirDrop")) OR process == "wifip2pd" OR (process == "kernel" AND eventMessage CONTAINS "awdl0" AND (eventMessage CONTAINS "ENABLE" OR eventMessage CONTAINS "Services" OR eventMessage CONTAINS "uncached" OR eventMessage CONTAINS "AirDrop"))'   # cp16: airdrop.txt
 cc_limit 120 cc_hibernate; cc_limit 180 cc_newer_kexts "" > kexts-newer-than-system.txt 2>&1; cc_limit 150 cc_vtd; cc_bootsec ""   # cp10d: each under a time limit (17 Dec 10.9.5 runs stopped in this step); cp1/cp3/cp7: hibernate.txt, non-stock kexts, vtd-vtx.txt
@@ -3806,7 +3970,7 @@ o.join("\n")'; } >> displays/display-modes.txt 2>&1
 } > displays/graphics.txt 2>&1
 grep -E 'Connection_probe|Getonline_info|HPD is|Display status is|Disable display|\[AGDC\]|Port status|[Ll]ink ?[Tt]raining|DPCD|hot ?plug|Hot ?[Pp]lug|igfx' kernel-boot.txt | head -n 6000 > displays/kernel-connectors.txt
 grep -h -a -E 'XPSSMC: displays' dmesg.txt rtsx.txt > displays/xpssmc-redetect.txt; lgnote rtsx displays/xpssmc-redetect.txt
-# 10 Dec 2026 (owner): everything needed to settle the
+# 10 Dec 2026 (on request): everything needed to settle the
 # flicker (which Kaby Lake framebuffer / platform-id, rps-control, GPU frequency and RC6 behaviour) and the USB-C / HDMI
 # screen that only comes on after a replug (hot-plug, link training, WindowServer's reconfigures), without a second run.
 step "display fix details"
@@ -3840,7 +4004,7 @@ b=$CC_BOOT; [ "$b" -gt 0 ] || b=$((RUN0 - 43200)); if [ -n "${LGW:-}" ]; then { 
 	{ [ -n "$LGB" ] || lgcat frolder | fr_to "$(lgd $((b - 43200)))"; lgcat frold | fr_to "$(lgd $b)"; lgcat frstall | fr_to "$(lgd $RUN0)"; } | fr_sum stalls
 	echo; echo "== every frame of the 3 minutes before this run"; lgcat frnow | fr_to "$(lgd $RUN0)" | fr_sum all
 	[ ! -s "$LG/frwork.txt" ] || { echo; cat "$LG/frwork.txt"; }
-	[ -z "${FRST:-}" ] || { wait $FRST 2>/dev/null; echo; echo "== what the window system does while Screen Sharing is open (5 seconds at the start of this run, names of functions only)"; cat "$LG/frstack"; }
+	[ -z "${FRST:-}" ] || { wait $FRST 2>/dev/null; echo; echo "== what the window system does (5 seconds at the start of this run, names of functions only)"; fr_show; }
 	echo; echo "== CASync"; ioreg -rc CASyncXPS 2>/dev/null | grep Status; nvram xpssmc-casync 2>/dev/null | LC_ALL=C tr -cd '\11\12\40-\176' | cut -c1-200; } > displays/frames.txt; [ -n "$LGB" ] || lgnote frolder displays/frames.txt; lgnote frold displays/frames.txt; lgnote frstall displays/frames.txt; fi
 fr_res > displays/window-server-reports.txt 2>/dev/null
 lgcat wsd 2>/dev/null | tail -n 8000 > displays/windowserver-displays.txt; lgnote wsd displays/windowserver-displays.txt
@@ -3882,7 +4046,7 @@ done < displays/flicker-marks.txt > displays/flicker-windows.txt
   ioreg -w0 -l -r -c AppleBacklightDisplay -d 1 2>/dev/null | grep -E '\+-o |"(IODisplayParameters|brightness|linear-brightness|ApplePanelRawBrightness|DisplayVendorID|DisplayProductID)"' | head -n 120
 } > displays/igfx-backlight.txt 2>&1
 step "startup logs from the EFI partition"
-# owner, 23 Dec (): the chip dumps of LaptopDump, from this Mac's EFI partition and from the FAT
+# the owner, 23 Dec (): the chip dumps of LaptopDump, from this Mac's EFI partition and from the FAT
 # partitions of plugged-in USB disks. Only their LAPTOP-DUMP folder is opened. The bundle gets the listed files without serials (cc_lapdump). The
 # whole dump, which holds serial numbers and the Windows key, goes to a file of its own beside the zip, for this user only: never into the bundle.
 # dumps <mounted partition> <folder in the bundle> <what it is>
@@ -4038,7 +4202,7 @@ for f in /tmp/xpssmc-install.log /Library/Logs/XPSSMC/xpssmc-install.log; do
 	[ -f "$f" ] && { tail -n 3000 "$f" > install-log.txt 2>/dev/null || sudo tail -n 3000 "$f" > install-log.txt; break; }
 done
 
-# cp26a (coordinator, 30 Dec): USB Installer Maker's own runs (the 4 newest) and its script's log, as the Acer collector has them
+# cp26a (30 Dec): USB Installer Maker's own runs (the 4 newest) and its script's log, as the Acer collector has them
 UL=$(dscl . -read "/Users/$(stat -f %Su /dev/console 2>/dev/null)" NFSHomeDirectory 2>/dev/null | sed 's/^NFSHomeDirectory: *//')
 { ls -t /Library/Logs/XPSSMC/usb-installer-maker-* 2>/dev/null | head -n 4; echo "$UL/Library/Logs/XPSSMC-make-installer-usb.log"; } | while IFS= read -r f; do
 	[ -f "$f" ] && [ ! -L "$f" ] || continue
@@ -4105,7 +4269,8 @@ step "the hardware report, disks, start-up items and every device's driver"; dev
 step "the Wi-Fi and Bluetooth report"; radio_report
 for f in power.txt power-manager.txt hibernate.txt; do nonames "$f"; done
 step "what we are watching: graphics deep idle, sleeps, start times, undervolt"; track; tline > start-timeline.txt 2>&1
-step "what works, and things worth a look"; touch "$LG/works"; eppend; works; hints; wcol; cc_kindfile
+touch "$LG/works"; livetext > live-text.txt 2>&1; lgnote ltx live-text.txt
+step "what works, and things worth a look"; touch "$LG/works"; works; hints; wcol; cc_kindfile
 # cp34c: the kernel names the iCloud folders it loads ("on ino 123 (name) old flags")
 LC_ALL=C grep -r -l -a -E ' ino [0-9]+ [(]' . 2>/dev/null | while IFS= read -r f; do case "$f" in ./.lg/*|*.zip) continue ;; esac; LC_ALL=C perl -i -pe 's/( ino \d+ )\(.*(\) old flags \()/$1(name left out$2/; s/( ino \d+ )\((?!name left out|dir-stats key )(?:.*\)|.*)/$1(name left out)/' "$f"; done
 wait 2>/dev/null; CC_JOBS=""; rm -rf "$LG"; [ ! -e "$LG" ] || fail "The raw log copies could not be removed, so no zip was made."   # cp12: they can hold song titles

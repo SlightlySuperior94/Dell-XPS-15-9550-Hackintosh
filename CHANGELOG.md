@@ -1,7 +1,8 @@
 # Changelog
 
-## Next version
+## 1.0.1 (1 January 2027)
 
+- Collect Logs writes user1, user2 and so on in place of the names of the accounts on your Mac, in the texts, the folder paths and the file names
 - New guide: [BIOS tools](docs/BIOS-TOOLS.md), how to use them and how they work. The tools themselves are already in 1.0
 
 ## 1.0 (1 January 2027)
