@@ -31,7 +31,7 @@ if [ ! -d "$BASE" ] || [ ! -w "$BASE" ]; then
 	fail "Collect Logs cannot write to $BASE (it belongs to $(stat -f %Su "$BASE" 2>/dev/null || echo another account))."
 fi
 # cp1: the shared collector block (collect-common), the same in every collector of the project
-# >>> collect-common 1.52 (shared by every collector; edit only build/collect-parity/collect-common.sh, then run sync_common.py)
+# >>> collect-common 1.53 (shared by every collector; edit only build/collect-parity/collect-common.sh, then run sync_common.py)
 # One block, byte-identical in the Acer, XPS, E6230, HP and real-Mac collectors (gate: check_collect_parity.py). Plain
 # /bin/sh with the BSD tools of Mac OS X 10.4 up to macOS 26: no GNU flags (sed -r, grep -P, stat -c, date -d,
 # readlink -f, timeout), no {n} in awk regexes (10.4's awk), nothing that keeps the computer awake, no python3 (on
@@ -39,7 +39,7 @@ fi
 # cc_ and every variable with CC_, so nothing here can clash with the collector's own (1530d lesson: the privacy step's
 # Wi-Fi counter SN reset the progress counter of the same name).
 
-CC_VERSION=1.52
+CC_VERSION=1.53
 CC_DARWIN=$(uname -r 2>/dev/null | cut -d. -f1); case "$CC_DARWIN" in ''|*[!0-9]*) CC_DARWIN=0 ;; esac
 CC_OSV=$(sw_vers -productVersion 2>/dev/null)
 CC_ARCH=$(uname -m 2>/dev/null)
@@ -175,9 +175,10 @@ cc_phalf() {
 # cp10f (XPS 17 Dec bundle: a 4-letter Wi-Fi name replaced inside VTDecoderXPCService): a literal starting with \002 is a
 # name and matches only as a whole word (no letter or digit either side; grep -w where perl does not start).
 CC_FGPL='my ($m, $pf, $x) = @ARGV; my @p; my $ml = 0;
-my @w; open(P, "<", $pf) or exit 2; while (<P>) { chomp; my $iw = s/^\x02//; next unless length($_); if ($iw) { push @w, quotemeta($_) } else { push @p, quotemeta($_) } $ml = length($_) + 2 if length($_) + 2 > $ml } close(P);
-unless (@p || @w) { print "ok\n" if $m eq "l"; exit 1 } my @a; push @a, join("|", sort { length($b) <=> length($a) } @p) if @p;
-push @a, "(?<![A-Za-z0-9])(?:" . join("|", sort { length($b) <=> length($a) } @w) . ")(?![A-Za-z0-9])" if @w; my $re = join("|", @a); $re = qr/$re/;
+my (@w, @wl, @wr); open(P, "<", $pf) or exit 2; while (<P>) { chomp; my $iw = s/^\x02//; next unless length($_); if ($iw) { my $l = /^[A-Za-z0-9]/; my $r = /[A-Za-z0-9]$/; push @{$l && $r ? \@w : $l ? \@wl : $r ? \@wr : \@p}, quotemeta($_) } else { push @p, quotemeta($_) } $ml = length($_) + 2 if length($_) + 2 > $ml } close(P);
+unless (@p || @w || @wl || @wr) { print "ok\n" if $m eq "l"; exit 1 } my @a; push @a, join("|", sort { length($b) <=> length($a) } @p) if @p;
+push @a, "(?<![A-Za-z0-9])(?:" . join("|", sort { length($b) <=> length($a) } @w) . ")(?![A-Za-z0-9])" if @w;
+push @a, "(?<![A-Za-z0-9])(?:" . join("|", sort { length($b) <=> length($a) } @wl) . ")" if @wl; push @a, "(?:" . join("|", sort { length($b) <=> length($a) } @wr) . ")(?![A-Za-z0-9])" if @wr; my $re = join("|", @a); $re = qr/$re/;
 sub has { my $f = shift; local *F; open(F, "<", $f) or exit 3; binmode(F); my ($b, $k) = ("", "");
 	while (read(F, $b, 1048576)) { my $s = $k . $b; if ($s =~ $re) { close(F); return 1 } $k = ($ml > 1 && length($s) >= $ml) ? substr($s, 1 - $ml) : ($ml > 1 ? $s : "") }
 	close(F); return 0 }
@@ -797,7 +798,7 @@ cc_patchstate() {
 		echo; echo "== AMFIPass"; cc_kgrep -i amfipass; case $? in 0|2) ;; *) echo "(not loaded)" ;; esac
 		if [ "$CC_DARWIN" -ge 20 ]; then echo; echo "== kmutil showloaded --list-only"; cc_limit 90 kmutil showloaded --list-only; fi
 		CC_CU=$(stat -f %Su /dev/console 2>/dev/null)
-		echo; echo "== Moraea / Amy keys in ${CC_CU:-the user}'s global defaults"
+		echo; echo "== Moraea / Amy keys in the user's global defaults"
 		if [ -n "$CC_CU" ] && [ "$CC_CU" != root ] && [ "$(id -u)" = 0 ]; then
 			sudo -u "$CC_CU" defaults read -g 2>/dev/null | grep -i -E 'moraea|amy' || echo "(none)"
 		else defaults read -g 2>/dev/null | grep -i -E 'moraea|amy' || echo "(none)"; fi
@@ -1185,52 +1186,59 @@ cc_unum() {
 	cc_users; printf '%s\n' "$CC_UT" | LC_ALL=C awk -F '\t' '$2 == ENVIRON["CC_UX"] { print $1; exit }'      # the number of account $CC_UX
 }
 # words the logs use themselves: as a name such a word only goes where a name stands
-CC_UW=" ace admin administrator acer air amy angel apple archive art aspire bash black blue book bridges bug build builder bus case chip core cpu daemon dad data dell demo desktop dev developer disk don dot ed eve family field fields fox game gateway gray green guest hackintosh hidd home host hp inspiron intel ion jack jenkins jo key kit kernel lab lane laptop latitude library link little local lock log login logs long mac macbook macports main major mark max may me media mini mobile mom music my name net new nobody none office old owner page park pat pc peg phone photo photos pip port precision private pro public ray red root ruby runner sat server service shared short sky small snow start steps student studio sun support sys system tab temp test tester the thinkpad tmp trace travis trip ty unknown update use user users video wall web white wifi will win work xcode xps "
+CC_UW=" jan feb mar apr jun jul aug sep oct nov dec mon tue wed thu fri ivy sandy ram rom lan pam usb nic bin sierra pascal maxwell kepler iris amber jasper boot power sound driver sleep radio monitor grace grant young king bell stone serial device files file check final share network step names lines removed typed privacy other macintosh imac ace admin administrator acer air amy angel apple archive art aspire bash black blue book bridges bug build builder bus case chip core cpu daemon dad data dell demo desktop dev developer disk don dot ed eve family field fields fox game gateway gray green guest hackintosh hidd home host hp inspiron intel ion jack jenkins jo key kit kernel lab lane laptop latitude library link little local lock log login logs long mac macbook macports main major mark max may me media mini mobile mom music my name net new nobody none office old owner page park pat pc peg phone photo photos pip port precision private pro public ray red root ruby runner sat server service shared short sky small snow start steps student studio sun support sys system tab temp test tester the thinkpad tmp trace travis trip ty unknown update use user users video wall web white wifi will win work xcode xps "
 cc_ucommon() { case "$CC_UW" in *" $(printf '%s' "$1" | LC_ALL=C tr 'A-Z' 'a-z') "*) return 0 ;; esac; case "$1" in *[!0-9]*) return 1 ;; esac; return 0; }
 cc_uword() {      # <word> <label>: as a whole word, also with a capital, in capitals and as "Annas-MacBook"
 	[ ${#1} -ge 3 ] && ! cc_ucommon "$1" || return 0
 	CC_UK=w; [ ${#1} -ge 4 ] || CC_UK=wn      # 3 letters: no search in binary files, chance would hit there
 	CC_UC=$(printf '%s' "$1" | LC_ALL=C cut -c1 | LC_ALL=C tr 'a-z' 'A-Z')$(printf '%s' "$1" | LC_ALL=C cut -c2-)
 	CC_UU=$(printf '%s' "$1" | LC_ALL=C tr 'a-z' 'A-Z')      # file sharing writes names of computers in capitals
+	for CC_X in %2F %20 %3A %3D; do cc_plit "$CC_X$1" "$CC_X$2" w 3; done
 	for CC_X in "$1" "$CC_UC" "$CC_UU"; do case " $CC_UV " in *" $CC_X "*) continue ;; esac; CC_UV="$CC_UV $CC_X"
+		case ${#CC_X} in 4|5|6|7|8|9|10) CC_Y=$(echo PQRSTUVWXYZ | cut -c$((${#CC_X} + 1))); cc_plit "$CC_Y$CC_X" "$CC_Y$2" "" 3 ;; esac      # in a binary plist its length stands before it
 		cc_plit "$CC_X" "$2" $CC_UK 3; CC_Y=s; [ "$CC_X" != "$CC_UU" ] || CC_Y=S; cc_plit "$CC_X$CC_Y" "${2}s" $CC_UK 3; printf '%s\t%s\n%s\t%ss\n' "$CC_X" "$2" "$CC_X$CC_Y" "$2" >> "$CC_PLIT.u"; done; }
 cc_uname() {      # <short name> <label> [path]: path = only as a home folder
 	for e in / " " '"' "'" ":" ")" "," ";"; do cc_plit "/Users/$1$e" "/Users/$2$e" "" 3; done
 	cc_plit "/Users/$1" "/Users/$2" w 3; cc_plit "\\/Users\\/$1" "\\/Users\\/$2" w 3
 	[ -z "${3:-}" ] || return 0
 	cc_uword "$1" "$2"; ! cc_ucommon "$1" && [ ${#1} -ge 3 ] && return 0
-	for e in 'USER=@' 'LOGNAME=@' 'UserNameKey"="@"' 'UserNameKey" = "@"' '@  staff' '@  admin' '@  wheel' '@ : TTY' '@ (uid' 'reboot by @' 'shutdown by @' 'values set for @' 'login by @'; do
-		cc_plit "${e%%@*}$1${e#*@}" "${e%%@*}$2${e#*@}" w 3; done
-	for e in 0 1 2 3 4 5 6 7 8 9; do cc_plit "$e($1)" "$e($2)" n 3; done; }
+	cc_pcw "$1" "$2"; cc_plit "$1-5920G" "$2-5920G" w 3; printf '%s-5920G\t%s-5920G\n' "$1" "$2" >> "$CC_PLIT.u"; }      # (copies of the installers' logs)
+cc_pcw() { CC_PWN=$((CC_PWN + 1)); printf '%s\t%s\n' "$1" "$2" >> "$CC_PCW"; }      # an everyday word: only where a name stands (wctx, below)
 cc_unames() {      # called by the privacy pass, in the folder of the logs
 	cc_users; : > "$CC_PLIT.u"; CC_UN=0; CC_UV=""; CC_X=$(stat -f %Su /dev/console 2>/dev/null); CC_UF=$(CC_UX=$CC_X; export CC_UX; cc_unum)
 	printf '%s\n' "$CC_UT" > "$CC_PLIT.t"
 	while IFS="$(printf '\t')" read -r n u; do [ -n "$u" ] || continue; CC_UN=$n
 		case "$u" in user[0-9]|user[0-9][0-9]) continue ;; esac
 		cc_uname "$u" "user$n"
-		r=$(dscl . -read "/Users/$u" RealName 2>/dev/null | sed -n 's/^RealName: *\(..*\)$/\1/p; /^RealName: *$/{n;s/^ *//p;}' | head -n 1); [ ${#r} -ge 3 ] || continue
+		r=$(dscl . -read "/Users/$u" RealName 2>/dev/null | sed -n 's/^RealName: *\(..*\)$/\1/p; /^RealName: *$/{n;s/^ *//p;}' | head -n 1); [ -n "$r" ] || continue
+		[ ${#r} -ge 3 ] || { cc_pcw "$r" "user$n"; continue; }
 		CC_UK=""; set -f; for e in $r; do cc_ucommon "$e" || CC_UK=1; done; set +f      # "Acer Laptop" as a full name is no name
-		[ -n "$CC_UK" ] || continue
-		cc_plit "$r" "user$n" w 3; cc_uword "${r%% *}" "user$n"; [ "${r##* }" = "${r%% *}" ] || cc_uword "${r##* }" "user$n"
+		cc_plit "$r ($u)" "user$n (user$n)" w 3; case "$r" in *" "*) CC_UK=1 ;; esac
+		[ -n "$CC_UK" ] || { cc_pcw "$r" "user$n"; continue; }
+		case " $r " in *" "[Aa]cer" "*|*" "[Ll]aptop" "*|*" "[Mm]ac" "*|*" "[Pp]ro" "*|*" "[Uu]ser" "*|*" "[Tt]est" "*|*" "[Hh]ome" "*|*" "[Ss]erver" "*|*" "[Aa]dmin*) continue ;; esac
+		cc_plit "$r" "user$n" w 3; set -f; for e in $(printf '%s' "$r" | LC_ALL=C tr '-' ' '); do case "$e" in *.|"("*) ;; *) cc_uword "$e" "user$n" ;; esac; done; set +f
+		CC_X=$(printf '%s' "${r%% *}" | LC_ALL=C tr 'A-Z' 'a-z'); CC_Y=$(printf '%s' "${r##* }" | LC_ALL=C tr 'A-Z' 'a-z'); [ "$CC_X" = "$CC_Y" ] || for e in "$CC_X.$CC_Y" "${CC_X}_$CC_Y" "$CC_X-$CC_Y" "$CC_X$CC_Y" "$CC_Y.$CC_X" "${r%% *}${r##* }"; do cc_plit "$e" "user$n" w 5; done
 	done < "$CC_PLIT.t"
 	# accounts of the other systems on this laptop go on counting; other people's folders (a driver maker's build folder in a crash report) are otherN
 	CC_UA='{ gsub(/\\\//, "/"); l = $0; while (match(l, /\/Users\/[A-Za-z0-9._-]+/)) { v = substr(l, RSTART + 7, RLENGTH - 7); l = substr(l, RSTART + RLENGTH); sub(/[.]+$/, "", v)
-		if (v == "" || v ~ /^(Shared|Guest|Deleted|user[0-9]+|[.].*)$/ || s[v]++) continue; if (++c <= 60) print v } }'
+		if (v != "" && v !~ /^(Shared|Guest|Deleted|user[0-9]+|[.].*)$/) c[v]++ }
+		if (match($0, /[A-Za-z0-9._-]+ : TTY=/)) { v = substr($0, RSTART, RLENGTH - 7); if (v !~ /^(root|_.*|user[0-9]+)$/) { c[v] += 1000000; a[v] = 1 } } }
+		END { for (v in c) print c[v] "\t" (v in a) "\t" v }'
 	CC_UO=0; CC_UP=0
 	for CC_UD in ./other-systems .; do [ -d "$CC_UD" ] || continue
-		LC_ALL=C grep -r -h -a -F '/Users' "$CC_UD" 2>/dev/null | LC_ALL=C awk "$CC_UA" | LC_ALL=C sort > "$CC_PLIT.x"
-		while IFS= read -r u; do LC_ALL=C cut -f2 "$CC_PLIT.t" | LC_ALL=C grep -q -x -F -e "$u" && continue
-			if [ "$CC_UD" = . ]; then CC_UP=$((CC_UP + 1)); cc_uname "$u" "other$CC_UP" path; else CC_UO=$((CC_UO + 1)); cc_uname "$u" "user$((CC_UN + CC_UO))"; fi
+		LC_ALL=C grep -r -h -a -F -e /Users -e " : TTY=" "$CC_UD" 2>/dev/null | LC_ALL=C awk "$CC_UA" | LC_ALL=C sort -rn | head -n 60 | LC_ALL=C cut -f2- | LC_ALL=C sort -k 2 > "$CC_PLIT.x"
+		while IFS="$(printf '\t')" read -r e u; do LC_ALL=C cut -f2 "$CC_PLIT.t" | LC_ALL=C grep -q -x -F -e "$u" && continue
+			if [ "$CC_UD" = . ] && [ "$e" != 1 ]; then CC_UP=$((CC_UP + 1)); cc_uname "$u" "other$CC_UP" path; else CC_UO=$((CC_UO + 1)); cc_uname "$u" "user$((CC_UN + CC_UO))"; fi
 			printf '0\t%s\n' "$u" >> "$CC_PLIT.t"; done < "$CC_PLIT.x"; done
-	echo "accounts: $CC_UN on this system (user1 was made first$([ -z "$CC_UF" ] || echo "; user$CC_UF is the one at the screen"))$([ $CC_UO = 0 ] || echo ", $CC_UO more on its other systems"); their names are replaced everywhere" >> privacy.txt
+	echo "accounts: $CC_UN on this system (user1 was made first$([ -z "$CC_UF" ] || echo "; user$CC_UF is the one at the screen"))$([ $CC_UO = 0 ] || echo ", $CC_UO more on its other systems or in older logs"); their names are replaced everywhere" >> privacy.txt
 	rm -f "$CC_PLIT.t" "$CC_PLIT.x"; }
 cc_ufiles() {      # names in names of files and folders
-	[ -s "$CC_PLIT.u" ] || return 0
 	find . -depth -print 2>/dev/null | CC_UL="$CC_PLIT.u" LC_ALL=C awk 'BEGIN { while ((getline x < ENVIRON["CC_UL"]) > 0) { split(x, q, "\t"); if (length(q[1]) > 2) { V[++n] = q[1]; R[n] = q[2] } } }
 	{ k = match($0, /[^\/]*$/); d = substr($0, 1, k - 1); b = c = substr($0, k)
 		for (i = 1; i <= n; i++) { v = V[i]; if (!index(b, v)) continue; o = ""; while ((j = index(b, v)) > 0) {
 			if ((j > 1 ? substr(b, j - 1, 1) : substr(o, length(o), 1)) ~ /[A-Za-z0-9]/ || substr(b, j + length(v), 1) ~ /[A-Za-z0-9]/) { o = o substr(b, 1, j); b = substr(b, j + 1) }
 			else { o = o substr(b, 1, j - 1) R[i]; b = substr(b, j + length(v)) } } b = o b }
+		while (match(b, /[A-Za-z]+_s_/) && substr(b, RSTART, 7) != "someone") b = substr(b, 1, RSTART - 1) "someone" substr(b, RSTART + RLENGTH - 3)      # Marks_HD, the folder of a disk
 		if (b != c) { print $0; print d b } }' > "$CC_PLIT.x"
 	while IFS= read -r f && IFS= read -r n; do [ ! -e "$n" ] || n="$n-2"; [ -e "$n" ] || mv "$f" "$n" 2>/dev/null; done < "$CC_PLIT.x"; rm -f "$CC_PLIT.x"; }
 
@@ -1694,6 +1702,7 @@ CC_PSED=$CC_PDP/s; CC_PLIT=$CC_PDP/l
 # awk then marks with a leading \001 (a MAC-like string or a key word) go through the sed rules: BSD sed's regexes on
 # every line took 11 s for a 30 MB system.log, awk's one test 1 s.
 printf '/^\001/!b\ns/^\001//\n' > "$CC_PSED"; : > "$CC_PLIT"; : > "$CC_PSED.r"; CC_PLN=0; CC_PLM=0
+CC_PCW=$CC_PLIT.cw; CC_PWN=0; export CC_PCW; : > "$CC_PCW"
 CC_H='[0-9A-Fa-f]'; CC_HH="$CC_H$CC_H?"
 cc_plit() {      # cc_plit <value> <replacement> [n] [min length]: replace this literal value everywhere; n = no final check for it
 	[ ${#1} -ge "${4:-4}" ] || return 0
@@ -1806,14 +1815,15 @@ rm -f "$CC_PLIT.s"
 # user's full name become "This Laptop" (3 characters or more)
 CC_PCN=$(scutil --get ComputerName 2>/dev/null); CC_PLH=$(scutil --get LocalHostName 2>/dev/null)
 # (the host name as one word, This-Laptop, so a syslog line keeps its fields)
-cc_plit "$CC_PCN" "This Laptop" w 3
+case "$CC_PCN" in Mac|iMac|MacBook|"MacBook Pro"|"MacBook Air"|"Mac mini"|"Mac Pro"|Macintosh|Hackintosh|Laptop) ;; *) cc_plit "$CC_PCN" "This Laptop" w 3 ;; esac
+case "$CC_PLH" in Mac|iMac|MacBook|MacBook-Pro|MacBook-Air|Mac-mini|Mac-Pro|Macintosh|Hackintosh|Laptop) CC_PLH="" ;; esac
 [ ${#CC_PLH} -ge 3 ] && { cc_plit "$CC_PLH.local" "This-Laptop.local" w 3; cc_plit "$CC_PLH" "This-Laptop" w 3; }
 # 1530 (log pass C): a mounted network volume is named after the share (here the user's name): its mount point goes
 mount 2>/dev/null | sed -n -E 's#^.* on /Volumes/(.*) \((smbfs|afpfs|nfs|webdav|cifs)[,)].*#\1#p' > "$CC_PLIT.m"
 while IFS= read -r v; do [ -n "$v" ] && cc_plit "/Volumes/$v" "/Volumes/(network share)" "" 3; done < "$CC_PLIT.m"     # no pipe: cc_plit counts
 rm -f "$CC_PLIT.m"
 for h in "$(hostname 2>/dev/null)" "$(hostname -s 2>/dev/null)" "$(echo "$CC_PLH" | tr 'A-Z' 'a-z')"; do
-	case "$h" in ""|localhost|localhost.*) continue ;; esac
+	case "$h" in ""|localhost|localhost.*|[Mm]ac|[Mm]ac.*|i[Mm]ac|i[Mm]ac.*|[Mm]acintosh|[Mm]acintosh.*|[Hh]ackintosh|[Hh]ackintosh.*|[Ll]aptop|[Ll]aptop.*|[Mm]ac[Bb]ook-[Pp]ro*) continue ;; esac
 	cc_plit "$h" "This-Laptop" w
 done
 sort -rn "$CC_PSED.r" 2>/dev/null | LC_ALL=C cut -f2- > "$CC_PLIT.l"; rm -f "$CC_PSED.r"
@@ -1831,7 +1841,7 @@ s/((^|;)name=)[^;]*/\1(name removed)/g
 s/^(name: ).*(  model: )/\1(name removed)\2/
 s#(smb|afp|nfs|cifs|webdav)://[^[:space:]"'<>]*#//(network share)#g
 s#//[^/[:space:]"'<>@]+@[^/[:space:]"'<>]+(/[^[:space:]"'<>]*)?#//(network share)#g
-s#[^[:space:]/"'<>@;]+\._(smb|afpovertcp|ssh|sftp-ssh|rfb|device-info|airplay|raop|companion-link|homekit|adisk)\._tcp\.local\.?#(network device)#g
+s#[^[:space:]/"'<>@;]+\._[A-Za-z0-9-]+\._(tcp|udp)\.local\.?#(network device)#g
 \#rejecting invalid page .* in file "/(Applications|Developer|Library|Network|System|Users|Volumes|bin|cores|opt|private|sbin|usr)/[ -~]*" \(cs_mtime#!s#(rejecting invalid page .* in file ").*/([ -.0-~]*" \(cs_mtime)#\1(damaged path)/\2#
 \#rejecting invalid page .* in file "(/(Applications|Developer|Library|Network|System|Users|Volumes|bin|cores|opt|private|sbin|usr)|\(damaged path\))/[ -~]*" \(cs_mtime#!s#(rejecting invalid page .* in file ").*(" \(cs_mtime)#\1(damaged path)\2#
 \#rejecting invalid page .* in file .*" \(cs_mtime#!s#(rejecting invalid page .* in file ).*#\1(cut short)#
@@ -1839,7 +1849,7 @@ s#^//.* on (.*) \((smbfs|afpfs|nfs|webdav|cifs)([,)])#//(network share) on \1 (\
 PRIV
 # cp13 (F1): the values and rules must all be there, and /tmp must have room for more
 dd if=/dev/zero of="$CC_PDP/z" bs=1024 count=64 2>/dev/null; [ "$(wc -c < "$CC_PDP/z" 2>/dev/null | tr -d ' ')" = 65536 ] || cc_pbad "writing to /tmp"; rm -f "$CC_PDP/z"
-CC_X=$(cc_nr "$CC_PLITS"); CC_B=$(cc_nr "$CC_PLIT"); [ "${CC_X:-0}" -ge "$CC_PLN" ] && [ "${CC_B:-0}" -ge "$CC_PLM" ] || cc_pbad "listing this machine's values"
+CC_X=$(cc_nr "$CC_PLITS"); CC_B=$(cc_nr "$CC_PLIT"); [ "${CC_X:-0}" -ge "$CC_PLN" ] && [ "${CC_B:-0}" -ge "$CC_PLM" ] && [ "$(cc_nr "$CC_PCW")" = "$CC_PWN" ] || cc_pbad "listing this machine's values"
 case "$(LC_ALL=C sed -n '1p' "$CC_PSED" 2>/dev/null)$(LC_ALL=C sed -n '$p' "$CC_PSED" 2>/dev/null)" in '/^'?'/!b'*'on \1 (\2\3#') ;; *) cc_pbad "writing the rules" ;; esac
 # config.plist / nvram.plist: the value on the line after <key>MLB</key>, <key>SystemSerialNumber</key>, <key>ROM</key>...
 # (awk); then the mark for sed
@@ -1855,17 +1865,17 @@ CC_PMACF='function mac(l) {
 CC_PAWK="$CC_HAWK$CC_PMACF
 "'function trg(l) {      # 1 = a line for the sed rules. Short patterns, each behind a plain search: see cp26a
 		if (index(l, "erial") || index(l, "UUID") || index(l, "uuid") || index(l, "MLB") || index(l, "ROM") || index(l, "SSN") || index(l, "system-id")) return 1
-		if (index(l, "name=") || index(l, "name: ") == 1 || index(l, "board ") || index(l, "rejecting invalid page") || index(l, "_tcp.local")) return 1
+		if (index(l, "name=") || index(l, "name: ") == 1 || index(l, "board ") || index(l, "rejecting invalid page") || index(l, "_tcp.local") || index(l, "_udp.local")) return 1
 		if (index(l, "ddress") && l ~ /ddress[A-Za-z]*" = </) return 1
 		if (index(l, "//") && (l ~ /(smb|afp|nfs|cifs|webdav):\/\// || l ~ /\/\/[^\/ @]+@/)) return 1
 		if (index(l, " (") && l ~ / \((smbfs|afpfs|nfs|webdav|cifs)[,)]/) return 1
 		return mac(l)
 	}
-	function cn(s,   o, k) {      # another computer or phone that has a name of a person: "Annas-MacBook-Pro", "Anna\342\200\231s iPhone"
+	function cn(s,   o, k) {      # another computer, phone, mouse or disk that has a name of a person: "Annas-MacBook-Pro", "Anna\342\200\231s iPhone"
 		o = ""
-		while (match(s, /[A-Za-z]+(s-|S-|\047s |\342\200\231s )(MacBook|MACBOOK|iMac|IMAC|Mac[ -]|iPhone|iPad|Apple Watch|AirPods|Laptop|PC|Aspire|ASPIRE|Acer|ACER|Dell|DELL|XPS|Latitude|LATITUDE)/)) {
+		while (match(s, /[A-Za-z]+((s-|S-|\047s |\342\200\231s |\\+[Uu]2019s |\\M-b\\M\^@\\M\^Ys |\\342\\200\\231s )(MacBook|macbook|MACBOOK|iMac|imac|IMAC|Mac[ -]|iPhone|iPad|iPod|iBook|PowerBook|powerbook|Apple Watch|AirPods|Laptop|laptop|PC|Aspire|ASPIRE|Acer|ACER|Dell|DELL|XPS|Latitude|LATITUDE|Computer|computer)|(\047s |\342\200\231s |\\+[Uu]2019s |\\M-b\\M\^@\\M\^Ys |\\342\\200\\231s )(Mouse|mouse|Keyboard|keyboard|Trackpad|trackpad|Magic|Power Mac|Time Capsule|AirPort|HD|Disk|disk|Drive|drive|Backup|USB|Public Folder))/)) {
 			k = substr(s, RSTART, RLENGTH); o = o substr(s, 1, RSTART - 1); s = substr(s, RSTART + RLENGTH)
-			if (k !~ /^(user[0-9]|other[0-9]|Apple|This|That|It|the|it|this|macOS|[Ll]aptop|[Ss]ystem)/) { match(k, /(s-|S-|\047s |\342\200\231s )/); k = "someone" substr(k, RSTART) }
+			if (k !~ /^(user[0-9]|other[0-9]|someone|Apple|This|That|Its|It.s|it.s|the.s|this|macOS|[Mm]ac.s|Acer.s|Dell.s|[Ll]aptop|[Cc]omputer|[Ss]ystem|[Uu]ser.s|driver|SMBIOS|SSDT|DSDT|kext|patche)/ && (k ~ /^[A-Z]/ || k !~ /(mouse|keyboard|trackpad|computer|disk|drive|\047s laptop)$/)) { match(k, /(s-|S-|\047s |\342\200\231s |\\+[Uu]2019s |\\M-b\\M\^@\\M\^Ys |\\342\\200\\231s )/); k = "someone" substr(k, RSTART) }
 			o = o k }
 		return o s
 	}
@@ -1900,15 +1910,78 @@ CC_PAWK="$CC_HAWK$CC_PMACF
 		for (i = 1; i <= nl; i++) {
 			v = LV[i]; if (!index(l, v)) continue
 			o = ""; while ((j = index(l, v)) > 0) {
-				if (LW[i] && ((j > 1 ? substr(l, j - 1, 1) : substr(o, length(o), 1)) ~ /[A-Za-z0-9]/ || substr(l, j + length(v), 1) ~ /[A-Za-z0-9]/)) { o = o substr(l, 1, j); l = substr(l, j + 1); continue }
+				if ((LA[i] && (j > 1 ? substr(l, j - 1, 1) : substr(o, length(o), 1)) ~ /[A-Za-z0-9]/) || (LZ[i] && substr(l, j + length(v), 1) ~ /[A-Za-z0-9]/)) { o = o substr(l, 1, j); l = substr(l, j + 1); continue }
 				o = o substr(l, 1, j - 1) LR[i]; l = substr(l, j + length(v)) }
 			l = o l
 		}
 		return l
 	}
+	# cp49a: a name that is also an everyday word (mark, max, admin) goes only where a name stands: L = the text before it, R = the text after it
+	function wctx(L, R) {
+		if (L ~ /((context values set|principal name|[Pp]assword|publickey|\/pam|hostbased|gssapi-with-mic|authentication error|home directory|autologin|[Ss]ession [0-9]+) for|login by|(User not found|[Ii]nvalid username|failures for username:|user record for|(Created|Got) principal:)) ["\047]?$/) return 1
+		if (L ~ /(reboot|rebooted|shutdown|halt|halted|sleep|powered off) by ["\047]?$/ && R !~ /^ [a-z]/) return 1
+		if (R ~ /^["\047]? ?\((\/Users\/|(uid|UID)[ =]?[0-9])/ || (L ~ /( for|[Uu]ser|[Cc]redential) $/ && R ~ /^ \([0-9][0-9][0-9]+\)/)) return 1
+		if (L ~ /([Gg]ot|[Uu]nknown|[Ii]nvalid|[Ii]llegal|[Aa]utologin|authenticated|authenticated as|authenticate|authenticating|authentication for|[Ll]ogin for|for|from|as|[Cc]onsole|[Cc]reating|[Ss]witch to) r?user:? ["\047\[<]?$/) return 1
+		if (L ~ /(^|[^A-Za-z])([Uu]ser|USER|[Uu]ser ?[Nn]ame|[A-Za-z]+User(Name)?|USERNAME|SUDO_USER|LOGNAME|[Ll]ogin|UserName|shortUsername|[a-zA-Z]*UserNameKey)\\?["\047]? *(:|=|=>) *[(]?\\?["\047\[<]?$/) return 1
+		if (L ~ /[Uu]ser ["\047\[]$/ && R ~ /^["\047\]]/) return 1
+		if (L ~ /(^|[^A-Za-z])[Uu]ser $/ && R ~ /^( \((uid )?[0-9]|, uid| from [0-9a-f]+[.:]| by \(uid| logged | is not | not )/) return 1
+		if (L ~ /(^|[^A-Za-z])[Uu]ser $/ && L !~ /[Pp]er [Uu]ser $/ && R ~ /^[.,;]?[ \r]*$/) return 1
+		if (L ~ /(create|add|delete|remove|make)_user $/ || (L ~ /(create|add|delete|remove|make)_user ([^ ]+ )+$/ && R ~ /^[ \r]*$/)) return 1      # create_user NAME HOST NAME
+		if (R ~ /^ : (TTY=|PWD=|HOST=|no tty|command not allowed|user NOT|[0-9]+ incorrect|a password is|sorry|problem|unable|\(command)/) return 1
+		if (R ~ /^ to [A-Za-z0-9._-]+ on \/dev\/tty/ || (L ~ / to $/ && R ~ /^ on \/dev\/tty/) || (L ~ /started by $/ && R ~ /^, uid/) || (L ~ /mounted by $/ && R ~ /^\)/) || (L ~ /completed: record "$/ && R ~ /^"/)) return 1
+		if (L ~ /^ *Name : $/ && R ~ /^ *$/) return 1
+		if (L ~ /^ *$/ && (R ~ /^ +(console|tty[a-z]*[0-9]*|s[0-9][0-9][0-9]) +([A-Z0-9]|-)/ || R ~ /^ +[0-9]+ +[0-9]+[.,][0-9]+ +[0-9]+[.,][0-9]+ /)) return 1
+		if (L ~ /^ *[-dlbcpsw][-rwxsStTl]+[@+.]? *[0-9]+ +$/ && R ~ /^ +[A-Za-z_0-9.\\-]+ +(-|[a-z,]+)? *[0-9]/) return 1
+		if (R ~ /^  +(staff|admin|wheel|everyone)( |$)/ || R ~ /^:(staff|admin|wheel)([^A-Za-z]|$)/ || (L ~ / user:$/ && R ~ /^ (allow|deny|inherited) /)) return 1
+		if (L ~ /[^ ] +[0-9]+ +$/ && R ~ /^ +(cwd|txt|twd|rtd|mem|[0-9]+[a-zA-Z]*) +(DIR|REG|CHR|BLK|FIFO|LINK|unix|IPv[46]|PIPE|KQUEUE|PSXSHM|PSXSEM|systm|[0-9a-fx]+) /) return 1
+		if (R ~ /^\)/ && L ~ /((^|[^0-9])50[0-9] ?|uid[ =][0-9]+ ?|user[0-9]+ )\($/) return 1
+		if (L ~ /(^|[^A-Za-z])([Uu]sers|tabs)(\/|\\+\/?|%2[Ff])$/ || L ~ /(^|[-_:])Users[-_:]$/ || (L ~ /(^|[^A-Za-z0-9])~$/ && R ~ /^\//)) return 1
+		if (L ~ /[A-Za-z0-9_-]:[^ ]* $/ && R ~ /^[$] ?/) return 1
+		if (L !~ /[A-Za-z0-9][._-]$/ && R ~ /^@[A-Za-z]/) return 1
+		if ((L ~ /\($/ && R ~ /^\) (CMD|MAIL|ORPHAN|RELOAD|LIST|BEGIN|END|REPLACE|DELETE|login)/) || L ~ /\) (LIST|BEGIN EDIT|END EDIT|REPLACE|DELETE) \($/) return 1
+		if ((L ~ /(from|to|uid)=<$/ && R ~ /^>/) || (L ~ /"Login $/ && R ~ /^"/) || (L ~ /> \[$/ && R ~ /^\] /) || (L ~ /sshd: $/ && R ~ /^(@| \[|$)/)) return 1
+		if (R ~ /^\047s password/ || R ~ /^(\047|\342\200\231)s Public Folder/ || R ~ /^,[0-9A-F]+-[0-9A-F]+-[0-9A-F]+-[0-9A-F]+-/) return 1
+		if (L ~ /^[ \t]*(<key>[A-Za-z]*([Uu]ser|[Uu]ser[Nn]ame|[Oo]wner)<\/key>[ \t]*)?<string>$/ && R ~ /^<\/string>/ && (L ~ /<key>/ || p ~ /<key>[A-Za-z]*([Uu]ser|[Uu]ser[Nn]ame|[Oo]wner)<\/key>[ \t\r]*$/)) return 1
+		return 0
+	}
+	function wn(s, v, r,   o, j, L, R) {
+		o = ""
+		while ((j = index(s, v)) > 0) {
+			L = o substr(s, 1, j - 1); R = substr(s, j + length(v))
+			if ((L !~ /[A-Za-z0-9]$/ || L ~ /%2[Ff]$/) && R !~ /^[A-Za-z0-9]/ && wctx(L, R)) { o = L r; s = R; continue }
+			o = L substr(v, 1, 1); s = substr(s, j + 1)
+		}
+		return o s
+	}
+	function hom(l,   o, k) {      # a home folder of someone who is not in the list
+		o = ""
+		while (match(l, /\/Users\/[A-Za-z0-9._-]+/)) { k = substr(l, RSTART + 7, RLENGTH - 7); o = o substr(l, 1, RSTART + 6)
+			o = o ((k ~ /^(Shared|Guest|Deleted|other|(user|other)[0-9]+)([^A-Za-z0-9].*)?$/ || k ~ /^[.]/) ? k : "other")
+			l = substr(l, RSTART + RLENGTH) }
+		return o l
+	}
+	function hst(l,   h, z) {      # the computer in a system.log line, and where a line says it: an older name of this laptop, or another one
+		if (index(l, "etting hostname to \"") && l !~ /ostname to "(localhost|This-Laptop)/) sub(/ostname to "[^"]*"/, "ostname to \"Other-Laptop\"", l)
+		if (l ~ /^Host Name: +[^ ]/ && l !~ /^Host Name: +(localhost|This-Laptop)/) return "Host Name:      Other-Laptop"
+		if (!match(l, /^[A-Z][a-z][a-z] [ 0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] [^ ]+ /)) return l
+		h = substr(l, 17, RLENGTH - 17); z = substr(l, RLENGTH + 1)
+		if (h ~ /^(localhost|This-Laptop|[Mm]ac|i[Mm]ac|[Mm]ac[Bb]ook.*|[Mm]ac-.*|[Mm]acintosh.*|[Ll]aptop|[0-9]+|[^A-Za-z0-9]*)$/ || h ~ /[]:[]/ || z !~ /^([^ ]+\[[0-9]+\]|kernel:)/) return l
+		return substr(l, 1, 16) "Other-Laptop " z
+	}
+	function eml(s,   o, k) {      # mail addresses (Apple IDs)
+		o = ""
+		while (match(s, /[A-Za-z0-9._%+-]+@[A-Za-z][A-Za-z0-9-]*(\.[A-Za-z0-9-]+)*\.[A-Za-z][A-Za-z]+/)) { k = substr(s, RSTART, RLENGTH); o = o substr(s, 1, RSTART - 1)
+			s = substr(s, RSTART + RLENGTH); o = o ((k ~ /\.(png|jpg|gif|icns|tiff|pdf|plist|kext|dylib|local)$/) ? k : "(mail address)") }
+		return o s
+	}
 	function one(l,   v, r, k, o, s, g, i, j) {
 		if (nl && (ln in H)) l = lit(l)
-		if (index(l, "s-") || index(l, "S-") || index(l, "s MacBook") || index(l, "s iMac") || index(l, "s Mac") || index(l, "s iP") || index(l, "s Apple W") || index(l, "s AirPods")) l = cn(l)
+		for (i = 1; i <= nw; i++) if (index(l, WN[i])) l = wn(l, WN[i], WR[i])
+		l = hst(l); if (index(l, "/Users/")) l = hom(l)
+		if (index(l, "@")) l = eml(l)
+		if (index(l, "ff:fe")) gsub(/[0-9A-Fa-f]+:[0-9A-Fa-f]*ff:fe[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f]+/, "REDACTED", l)      # an address made from the hardware address
+		if (index(l, "AirPort: Link ")) sub(/".*" - [0-9A-Fa-f]+ - /, "\"(network)\" - REDACTED - ", l)
+		if (index(l, "s-") || index(l, "S-") || index(l, "\047s ") || index(l, "\342\200\231s ") || index(l, "2019s ") || index(l, "\\M^Ys ") || index(l, "\\231s ")) l = cn(l)
 		if (hs || l ~ HP) l = hid(l)
 		if (l ~ SL) l = ser(l)
 		if (index(l, "oc") || index(l, "oord") || index(l, "itude")) l = geo(l)
@@ -1934,7 +2007,8 @@ CC_PAWK="$CC_HAWK$CC_PMACF
 		p = l
 		return trg(l) ? "\001" l : l
 	}
-	BEGIN { while ((getline x < ENVIRON["CC_PLITS"]) > 0) { nl++; split(x, q, "\t"); LV[nl] = q[1]; LR[nl] = q[2]; LW[nl] = (q[3] == "w") }
+	BEGIN { while ((getline x < ENVIRON["CC_PCW"]) > 0) { split(x, q, "\t"); WN[++nw] = q[1]; WR[nw] = q[2] }
+		while ((getline x < ENVIRON["CC_PLITS"]) > 0) { nl++; split(x, q, "\t"); LV[nl] = q[1]; LR[nl] = q[2]; LW[nl] = (q[3] == "w"); LA[nl] = (LW[nl] && q[1] ~ /^[A-Za-z0-9]/); LZ[nl] = (LW[nl] && q[1] ~ /[A-Za-z0-9]$/) }
 		while ((getline f < ENVIRON["CC_PFILES"]) > 0) {
 			p = ""; d = 0; hs = 0; ln = 0; split("", H)
 			while ((getline x < (f ".ln")) > 0) H[x + 0] = 1
@@ -1945,7 +2019,7 @@ CC_PAWK="$CC_HAWK$CC_PMACF
 			}
 			close(f ".t"); close(f ".a")
 		}
-		close(ENVIRON["CC_PCOMB"]); print "ok " (nl + 0)
+		close(ENVIRON["CC_PCOMB"]); print "ok " (nl + nw)
 	}'
 CC_X=$(find . -type f \( -name '*.bz2' -o -name '*.gz' \) -print 2>/dev/null | tee .pz.txt | LC_ALL=C awk 'END { print NR }')      # unpacked, so they are checked too
 [ -n "$CC_X" ] && [ "$CC_X" = "$(cc_nr .pz.txt)" ] || cc_pbad "listing the archives"
@@ -1960,7 +2034,7 @@ done < .pz.txt
 rm -f .pz.txt
 CC_PRIVN=0
 find . -type f \( -name '*_*.crash' -o -name '*_*.ips' -o -name '*_*.panic' -o -name '*_*.spin' -o -name '*_*.hang' -o -name '*_*.diag' \) -print 2>/dev/null | while IFS= read -r f; do
-	n=$(echo "${f##*/}" | LC_ALL=C sed -E 's/(_[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6})_[^._]+(\.[a-z]+)$/\1\2/')
+	n=$(echo "${f##*/}" | LC_ALL=C sed -E 's/(_[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}(-[0-9]+)?)_[^.]+(\.[A-Za-z_.]+)$/\1\3/')
 	[ "$n" = "${f##*/}" ] || [ -e "${f%/*}/$n" ] || mv "$f" "${f%/*}/$n" 2>/dev/null
 done
 cc_ufiles
@@ -2002,7 +2076,7 @@ done < "$CC_PLIT.f"
 CC_PFILES="$CC_PLIT.f"; CC_PCOMB="$CC_PLIT.c"; export CC_PFILES CC_PCOMB
 if [ -z "$CC_BAD" ]; then
 	: > "$CC_PCOMB"
-	[ "$(LC_ALL=C awk "$CC_PAWK" < /dev/null 2>/dev/null)" = "ok $(cc_nr "$CC_PLITS")" ] || cc_pbad "replacing the values"
+	[ "$(LC_ALL=C awk "$CC_PAWK" < /dev/null 2>/dev/null)" = "ok $(($(cc_nr "$CC_PLITS") + CC_PWN))" ] || cc_pbad "replacing the values"
 	LC_ALL=C sed -E -f "$CC_PSED" "$CC_PCOMB" > "$CC_PCOMB.s" 2>/dev/null || cc_pbad "applying the rules"
 	[ "$(cc_nr "$CC_PCOMB")" = "$(cc_nr "$CC_PCOMB.s")" ] || cc_pbad "applying the rules"
 fi
@@ -2135,7 +2209,7 @@ cc_privacy() {
 	CC_PF=${CC_PF:-./privacy.txt}; return 1
 }
 
-# <<< collect-common 1.52
+# <<< collect-common 1.53
 trap cc_cleanup EXIT   # cp10z (F1/N2): the kext list copy never stays in /tmp
 cc_kload   # cp10u: kextstat once per run (a 60 s limit); every cc_kgrep after this greps that copy
 # cp27a (the owner 27 Dec): EFI5920G_LOG_ONLY=vacuumtube or touchscreen (XPSSMC_LOG_ONLY too) collects only that, into a small zip of its own
@@ -2143,7 +2217,7 @@ ONLY=${XPSSMC_LOG_ONLY:-${EFI5920G_LOG_ONLY:-}}; case "$ONLY" in vacuumtube) OK=
 cc_machine; case "$OK" in XPS) OK=$CC_MN ;; *) OK="$CC_MN-$OK" ;; esac      # cp42a: the machine this really is
 O="$BASE/$OK-logs-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$O" && cd "$O" || fail "Couldn't create the folder $(basename "$O") in $BASE: the disk is full or read-only."
-cc_traps "$O" 'if [ "$(id -u)" = 0 ] && [ -d "$O" ]; then CBO="${SUDO_UID:-$(stat -f %u /dev/console 2>/dev/null)}"; case "$CBO" in [1-9]*) chown -R "$CBO" "$O" 2>/dev/null ;; esac; fi; rm -rf "$O/.lg"'; cc_header collect-xps-logs "cp47a (31 Dec 2026, block 1.52, one search per window)"   # cp1
+cc_traps "$O" 'if [ "$(id -u)" = 0 ] && [ -d "$O" ]; then CBO="${SUDO_UID:-$(stat -f %u /dev/console 2>/dev/null)}"; case "$CBO" in [1-9]*) chown -R "$CBO" "$O" 2>/dev/null ;; esac; fi; rm -rf "$O/.lg"'; cc_header collect-xps-logs "cp49a (31 Dec 2026, block 1.53, one search per window)"   # cp1
 echo "Collecting logs from this laptop into $(basename "$O")…"
 RUN0=$(date +%s); S=0; STOT=19   # priv2: + privacy; cp28a: + hardware, Wi-Fi and Bluetooth, what works
 # cp28a: the performance test is asked for, as on the Acer side. EFI5920G_LOG_PERF=1 / 0 = the app's pop-up was answered; an app that does not ask = left out

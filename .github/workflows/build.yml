@@ -22,19 +22,25 @@ jobs:
       - name: Collect Logs names nobody
         timeout-minutes: 20
         run: |
-          sudo sysadminctl -addUser wilhelmina -fullName "Wilhelmina Quastel" -password "$(uuidgen)" -home /Users/wilhelmina
-          sudo createhomedir -c -u wilhelmina > /dev/null; sudo mkdir -p /Users/wilhelmina/Library/Logs
+          # two more accounts, one of them called like an ordinary word; their names go where the logs come from
+          sudo sysadminctl -addUser wilhelmina -fullName "Wilhelmina Quastel" -password "$(uuidgen)" -home /Users/wilhelmina 2> /dev/null
+          sudo sysadminctl -addUser mark -fullName "Mark Long" -password "$(uuidgen)" -home /Users/mark 2> /dev/null
           sudo scutil --set ComputerName "Wilhelminas-MacBook"
-          logger "a test line: /Users/wilhelmina/Desktop, Wilhelmina Quastel, Wilhelminas-MacBook"
-          mkdir "$RUNNER_TEMP/logs"
+          sudo mkdir -p /Library/Logs/XPSSMC "/Users/wilhelmina/Library/Logs" "/Users/mark/Library/Logs"
+          for u in wilhelmina mark; do
+            printf 'names-check: %s\n' "HOME=/Users/$u" "reboot by $u:" "sudo[11]:   $u : TTY=ttys000 ; PWD=/Users/$u/Desktop" "Got user: $u" "configured autologin for $u" "create_user $u" "mail $u@example.com"
+          done > "$RUNNER_TEMP/lines"
+          printf 'names-check: %s\n' "Wilhelmina Quastel and Mark Long on Wilhelminas-MacBook" "bus mark ok, long wait" >> "$RUNNER_TEMP/lines"
+          for f in wake undervolt hibernate-policy; do sudo cp "$RUNNER_TEMP/lines" "/Library/Logs/XPSSMC/$f.log"; done
+          mkdir "$RUNNER_TEMP/logs" "$RUNNER_TEMP/look"
           sudo env XPSSMC_GUI=1 XPSSMC_LOG_QUICK=1 XPSSMC_LOG_DEST="$RUNNER_TEMP/logs" bash source/XPSSMC/tools/collect-xps-logs.command > "$RUNNER_TEMP/collect.txt" 2>&1 < /dev/null || { tail -n 40 "$RUNNER_TEMP/collect.txt"; exit 1; }
-          tail -n 2 "$RUNNER_TEMP/collect.txt"
-          cd "$RUNNER_TEMP/logs"; ls -l; mkdir ../look; unzip -q -d ../look ./*.zip; cd ../look
-          echo "files: $(find . -type f | wc -l), with user1 or user2: $(grep -r -l -a -E 'user[12]' . | wc -l)"
-          test "$(find . -type f | wc -l)" -gt 40; grep -r -q -a 'user2' .
-          if grep -r -n -a -i -E 'wilhelmina|quastel' . | cut -c1-300 | head -n 20 | grep .; then echo "names in the texts"; exit 1; fi
-          if find . | grep -i -E 'wilhelmina|quastel'; then echo "names in the file names"; exit 1; fi
-          sudo scutil --set ComputerName runner
+          tail -n 1 "$RUNNER_TEMP/collect.txt"; unzip -q -d "$RUNNER_TEMP/look" "$RUNNER_TEMP"/logs/*.zip; cd "$RUNNER_TEMP/look"
+          echo "files: $(find . -type f | wc -l)"; grep -r -h -a 'names-check' . | sort | uniq -c
+          grep -r -q -a 'names-check: bus mark ok, long wait' .; grep -r -q -a 'names-check: HOME=/Users/user3' .
+          n='wilhelmina|quastel|Mark Long|/Users/mark|by mark|user:? mark|for mark|create_user mark|mark +: TTY|mark@'
+          if grep -r -n -a -i -E "$n" . | cut -c1-300 | head -n 20 | grep .; then echo "names in the texts"; exit 1; fi
+          if find . | grep -i -E 'wilhelmina|quastel|[/_-]mark[/._-]'; then echo "names in the file names"; exit 1; fi
+          sudo scutil --set ComputerName runner; sudo rm -r /Library/Logs/XPSSMC
       - name: Build
         run: |
           cd source/XPSSMC
