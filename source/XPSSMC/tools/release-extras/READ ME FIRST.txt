@@ -12,6 +12,8 @@ Made with an Intel AX200 Wi-Fi card. Dell's own Broadcom card has no Wi-Fi on ma
    Without a Mac: see "Without a Mac" in the install guide on GitHub.
 
 3. BIOS (F2 at the Dell logo): SATA Operation AHCI, Secure Boot off, Fastboot Thorough, Thunderbolt security "No Security".
+   The hidden settings (CFG Lock and others): press Space at the OpenCore menu, XPS BIOS, Check, then Apply.
+   How each BIOS tool works, and what to do when it goes wrong: docs/BIOS-TOOLS.md on GitHub. Read that first.
 
 4. Open "USB Installer Maker", pick the XPS 15 9550 beside Laptop (not "This Mac"), macOS 26 and your stick.
    It erases the stick and asks before it does.

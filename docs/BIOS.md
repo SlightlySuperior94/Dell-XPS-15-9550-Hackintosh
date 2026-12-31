@@ -26,6 +26,8 @@ Dell hides some settings that macOS cares about. This package has its own tool f
 3. **Apply** writes the recommended values. It works only on an XPS 15 9550 with BIOS 1.14.0, asks first, saves a copy of the old settings, and reads everything back.
 4. Shut the laptop down completely, then start it again.
 
+[BIOS tools](BIOS-TOOLS.md) explains every menu item, how it works, the other tools, and what to do when something goes wrong.
+
 **Restore** in the same menu puts the saved copy back. **Browse** shows every setting the firmware has. Change nothing there that you don't understand: a wrong value can keep the laptop from starting.
 
 The ones that matter most:
@@ -50,4 +52,4 @@ Don't do this while CFG Lock is still on: macOS would stop with a panic at start
 
 ## If a BIOS reset happens
 
-Taking the battery off, or holding the power button for 25 seconds or more, can put the BIOS back to Dell's own values. SATA is then on RAID and CFG Lock is on again. Set AHCI with F2, then use XPS BIOS > Apply or Restore.
+Taking the battery off, or holding the power button for 25 seconds or more, can put the BIOS back to Dell's own values. SATA is then on RAID and CFG Lock is on again. Set AHCI with F2, then use XPS BIOS > Apply or Restore. If the laptop doesn't start at all, see [When it goes wrong](BIOS-TOOLS.md#when-it-goes-wrong).

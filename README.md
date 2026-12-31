@@ -10,6 +10,7 @@ macOS 26 Tahoe and macOS 15 Sequoia on the Dell XPS 15 9550, with OpenCore, and 
 <a href="../../releases/latest"><b>Download</b></a> ·
 <a href="docs/INSTALL.md">Install guide</a> ·
 <a href="docs/BIOS.md">BIOS settings</a> ·
+<a href="docs/BIOS-TOOLS.md">BIOS tools</a> ·
 <a href="docs/WIRELESS.md">Wi-Fi and AirDrop</a> ·
 <a href="docs/POWER.md">Sleep and power</a> ·
 <a href="docs/TROUBLESHOOTING.md">Troubleshooting</a> ·
@@ -43,7 +44,7 @@ This is more than an EFI folder. It has the complete OpenCore EFI, an installer 
 | **USB Installer Maker** | Downloads macOS from Apple and makes a stick with this EFI on it, or a rescue stick |
 | **Collect Logs** | One zip with everything needed to find a fault. Look through it before you share it |
 | **Legacy Software Update** | Apple's update catalogue as a simple list |
-| **XPS BIOS** | A tool in the OpenCore menu that shows and changes the hidden BIOS settings, with a backup first |
+| **XPS BIOS** | A tool in the OpenCore menu that shows and changes the hidden BIOS settings, with a backup first. [How to use it and how it works](docs/BIOS-TOOLS.md) |
 | **Drivers** | The ones we wrote or changed for this laptop, with their sources or patches. See [Credits](CREDITS.md) |
 
 <p align="center"><img src="images/menus.png" width="760" alt="The Processor, Graphics and Battery menus of the menu bar app"><br><sub>The menu bar app's own drawing code with made-up readings</sub></p>

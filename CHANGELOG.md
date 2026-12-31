@@ -1,5 +1,9 @@
 # Changelog
 
+## Next version
+
+- New guide: [BIOS tools](docs/BIOS-TOOLS.md), how to use them and how they work. The tools themselves are already in 1.0
+
 ## 1.0 (1 January 2027)
 
 The first public release.
