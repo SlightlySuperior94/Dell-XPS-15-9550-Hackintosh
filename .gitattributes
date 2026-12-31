@@ -1,0 +1,7 @@
+# every file is checked against a checksum: never change line endings
+* -text
+*.dsl linguist-language=ASL
+source/XPSSMC/thirdparty/** linguist-vendored
+source/XPSSMC/prebuilt/** linguist-vendored
+source/XPSSMC/rtsx/** linguist-vendored
+EFI/** linguist-vendored

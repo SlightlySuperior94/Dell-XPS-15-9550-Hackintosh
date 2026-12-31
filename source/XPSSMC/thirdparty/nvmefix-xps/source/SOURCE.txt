@@ -1,0 +1,15 @@
+NVMeFixXPS.kext: NVMeFix for the Samsung 970 EVO Plus in the Dell XPS 15 9550, macOS 13 to 26.
+
+Based on NVMeFix 1.1.4 by acidanthera (github.com/acidanthera/NVMeFix) and its fork by amane1234 (branch rust-core, commit c16cc53),
+of which only the C++ code is used. Licence: LICENSE-NVMeFix.txt (BSD; the NVMe tables come from the Linux kernel, GPL-2.0).
+Lilu 1.7.2 and MacKernelSDK give the headers and the start code (BSD and Apple's licence).
+
+What this build adds (see the comments in each file):
+  src/drive_profile.hpp  what is done for the Samsung 970 family only
+  src/enable_retry.hpp   a second try when the SSD does not start at a wake, where macOS itself gives up with a crash
+  src/start_guard.hpp    rules that switch the driver off after a start that failed; src/guard.cpp keeps the note in the NVRAM
+  src/NVMeFix.cpp        no command to the SSD once macOS shuts down; status in the IO registry (ioreg -rc NVMeFix)
+  src/nvme_pm.cpp        failed power settings are sent again, also after a wake
+
+Build: bld.sh. Tests: tests/run.py (host, simulated SSD), tests/run.py src <IONVMeFamily>=<Darwin> (Apple's own driver, not included),
+tests/mutate.py (every deliberate fault must be caught).

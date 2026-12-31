@@ -1,0 +1,2408 @@
+diff --git a/ForbiddenItlwm/AirportItlwmSkywalkInterface.hpp b/ForbiddenItlwm/AirportItlwmSkywalkInterface.hpp
+index fdf41bc..d9484e3 100644
+--- a/ForbiddenItlwm/AirportItlwmSkywalkInterface.hpp
++++ b/ForbiddenItlwm/AirportItlwmSkywalkInterface.hpp
+@@ -415,7 +415,7 @@ public:
+     virtual IOReturn setWCL_LEAVE_NETWORK(apple80211_leave_network *) AIRPORT_SKYWALK_OVERRIDE { return kIOReturnUnsupported; }
+ #endif
+     virtual IOReturn setWCL_REASSOC(apple80211_reassoc *) AIRPORT_SKYWALK_OVERRIDE { return kIOReturnUnsupported; }
+-    virtual IOReturn setWCL_SET_ROAM_LOCK(apple80211_set_roam_lock *) AIRPORT_SKYWALK_OVERRIDE { return kIOReturnUnsupported; }
++    virtual IOReturn setWCL_SET_ROAM_LOCK(apple80211_set_roam_lock *) AIRPORT_SKYWALK_WCL_ONLY;   // -itlxmesh
+     virtual IOReturn setWCL_ROAM_PROFILE_CONFIG(apple80211_roam_profile_config *) AIRPORT_SKYWALK_OVERRIDE { return kIOReturnUnsupported; }
+     virtual IOReturn setWCL_ROAM_PROFILE_CONFIGV1(apple80211_roam_profile_configV1 *) AIRPORT_SKYWALK_OVERRIDE { return kIOReturnUnsupported; }
+     virtual IOReturn setWCL_ROAM_USER_CACHE(apple80211_user_roam_cache *) AIRPORT_SKYWALK_OVERRIDE { return kIOReturnUnsupported; }
+@@ -475,6 +475,8 @@ public:
+     void stopWCL();
+     void handleWCLEvent(int, void *);
+     void handleWCLLink(bool);
++    void handleWCLMesh(int code);
++    void publishWCLMesh();
+     // Called from the controller's 1 s watchdog: posts the link's RSSI to WCL every few seconds.
+     void wclPostLinkQuality();
+     bool wclLqmPostAllowed(int32_t rssi);
+@@ -528,6 +530,8 @@ private:
+     uint8_t wclBeaconInfo[0x808] = {};
+     uint32_t wclAssociatedBeacons = 0;
+     uint32_t wclLqmBeacons = 0;
++    uint64_t wclLqmRxSeen = 0;
++    uint32_t wclMeshPublished = 0;
+     uint32_t wclLqmTicks = 0, wclLqmPeriodicPosts = 0, wclLqmBeaconPosts = 0;
+     int32_t wclLinkQualityReported = 0;   // 0: nothing reported since the link came up
+     uint32_t wclLqmReportedBeacons = 0;
+diff --git a/ForbiddenItlwm/AirportItlwmV2.cpp b/ForbiddenItlwm/AirportItlwmV2.cpp
+index 41a9e8b..b8702b8 100644
+--- a/ForbiddenItlwm/AirportItlwmV2.cpp
++++ b/ForbiddenItlwm/AirportItlwmV2.cpp
+@@ -4386,6 +4386,24 @@ void AirportItlwm::publishRxErrors()
+     if (++rxErrorsTick % 5)
+         return;
+     struct ieee80211com *ic = fHalService->get80211Controller();
++    // ItlwmSecurity: what the joined network offers and what the join uses (WPA2 or WPA3). No names or addresses.
++    char security[160] = "not joined";
++    if (const struct ieee80211_node *bss = ic->ic_state == IEEE80211_S_RUN ? ic->ic_bss : nullptr)
++        snprintf(security, sizeof(security), "uses %s, protected management %s; network offers WPA2 %s, WPA3 %s, "
++                 "hash-to-element %s, protected management %s; WPA3 setting %s",
++                 bss->ni_rsnakms & IEEE80211_AKM_SAE ? "WPA3" :
++                 bss->ni_rsnakms & (IEEE80211_AKM_PSK | IEEE80211_AKM_SHA256_PSK) ? "WPA2" : "other",
++                 bss->ni_flags & IEEE80211_NODE_MFP ? "yes" : "no",
++                 bss->ni_supported_rsnakms & (IEEE80211_AKM_PSK | IEEE80211_AKM_SHA256_PSK) ? "yes" : "no",
++                 bss->ni_supported_rsnakms & IEEE80211_AKM_SAE ? "yes" : "no",
++                 bss->ni_rsnxecaps & IEEE80211_RSNXECAP_H2E ? "yes" : "no",
++                 bss->ni_rsncaps & IEEE80211_RSNCAP_MFPR ? "required" :
++                 bss->ni_rsncaps & IEEE80211_RSNCAP_MFPC ? "yes" : "no",
++                 ic->ic_wpa3 ? "on" : "off");
++    if (strncmp(security, securityPublished, sizeof(security))) {
++        strlcpy(securityPublished, security, sizeof(securityPublished));
++        setProperty("ItlwmSecurity", security);
++    }
+     const struct ieee80211_stats &s = ic->ic_stats;
+     const uint32_t inputErrors = ic->ic_ac.ac_if.netStat ? ic->ic_ac.ac_if.netStat->inputErrors : 0;
+     const uint32_t sum = inputErrors + s.is_ccmp_hw_notccm + s.is_ccmp_hw_micfail + s.is_ccmp_replays +
+@@ -4502,8 +4520,10 @@ void AirportItlwm::watchdogAction(IOTimerEventSource *timer)
+     }
+ #endif
+ #ifdef AIRPORT_WCL
+-    if (fNetIf)
++    if (fNetIf) {
+         static_cast<AirportItlwmSkywalkInterface *>(fNetIf)->wclPostLinkQuality();
++        static_cast<AirportItlwmSkywalkInterface *>(fNetIf)->publishWCLMesh();
++    }
+ #else
+     if (fNetIf)
+         static_cast<AirportItlwmSkywalkInterface *>(fNetIf)->postLinkQuality();
+diff --git a/ForbiddenItlwm/AirportItlwmV2.hpp b/ForbiddenItlwm/AirportItlwmV2.hpp
+index 1cfc69c..303e0ad 100644
+--- a/ForbiddenItlwm/AirportItlwmV2.hpp
++++ b/ForbiddenItlwm/AirportItlwmV2.hpp
+@@ -218,6 +218,7 @@ public:
+     void releaseAll();
+     void watchdogAction(IOTimerEventSource *timer);
+     void publishRxErrors();
++    char securityPublished[160];
+     uint32_t rxErrorsTick = 0;
+     uint32_t rxErrorsLastSum = 0;
+     bool rxErrorsPublished = false;
+diff --git a/ForbiddenItlwm/WCL/WCL.cpp b/ForbiddenItlwm/WCL/WCL.cpp
+index 46bf781..68a6329 100644
+--- a/ForbiddenItlwm/WCL/WCL.cpp
++++ b/ForbiddenItlwm/WCL/WCL.cpp
+@@ -14,6 +14,7 @@
+ #include <net80211/ieee80211_node.h>
+ #include <net80211/ieee80211_ioctl.h>
+ #include <net80211/ieee80211_priv.h>
++#include <net80211/ieee80211_mesh.h>
+ #include <crypto/sha1.h>
+ #include <WCLScanDiag.hpp>
+ 
+@@ -171,11 +172,21 @@ IOReturn AirportItlwmSkywalkInterface::wclCountryUpdateGated(
+     return kIOReturnSuccess;
+ }
+ 
++static bool wclRoamLockWanted();
++
+ bool AirportItlwmSkywalkInterface::initWCL()
+ {
+     joinTimer = IOTimerEventSource::timerEventSource(this, wclJoinTimeout);
+     if (!joinTimer)
+         return false;
++    instance->setProperty("ItlwmXRoamLock", wclRoamLockWanted() ? "on; no request yet" : "off");
++    instance->setProperty("ItlwmXMesh", wclRoamLockWanted() ? "on; not joined yet" : "off");
++#if __IO80211_TARGET == __MAC_26_0
++    // The messages of a move are Tahoe's. One station, so one state, which outlives every late caller.
++    static ieee80211_mesh mesh;
++    if (wclRoamLockWanted() && fHalService)
++        fHalService->get80211Controller()->ic_mesh = &mesh;
++#endif
+     return instance->getWorkQueue()->addEventSource(joinTimer) == kIOReturnSuccess;
+ }
+ 
+@@ -211,6 +222,8 @@ void AirportItlwmSkywalkInterface::stopWCL()
+         ic->ic_wcl_scan_requested = false;
+         ic->ic_wcl_scan_active = false;
+         ic->ic_wcl_scan_ssid_length = 0;
++        ic->ic_wcl_roam_lock = false;
++        ieee80211_mesh_reset(ic);
+         explicit_bzero(ic->ic_psk, sizeof(ic->ic_psk));
+     }
+ }
+@@ -256,6 +269,8 @@ IOReturn AirportItlwmSkywalkInterface::updateWCLLinkQualityGated(
+         int rssi = IWM_MIN_DBM + ic->ic_bss->ni_rssi;
+         quality = rssi >= -70 ? 100 : (rssi >= -85 ? 50 : 20);
+     }
++    if (quality == -2 && self->portAuthorized && ic && ic->ic_mesh && ic->ic_mesh->hold)
++        return kIOReturnSuccess;    // on the way to the network's next router: the link counts as up
+     if (arg1 || quality != self->wclReportedLinkQuality ||
+         interface != self->wclLinkQualityInterface) {
+         self->setLQM(static_cast<unsigned long long>(static_cast<long long>(quality)));
+@@ -273,6 +288,34 @@ void AirportItlwmSkywalkInterface::free()
+     IO80211InfraProtocol::free();
+ }
+ 
++// -itlxmesh (XPS): moving between the routers of one network (net80211/ieee80211_mesh.h). It also honours macOS's
++// roam lock. IO80211Family (WCLRoamManager::updateRoamLockState) sends one byte, non-zero for lock, when a join or a
++// real-time AWDL session (Universal Control, AirPlay) starts, and zero when the last holder lets go. Apple's own
++// driver hands that byte to its firmware as "roam_off". Without the option the request is refused as before.
++static uint32_t wclRoamLocks, wclRoamUnlocks;
++
++static bool wclRoamLockWanted()
++{
++    static int8_t wanted = -1;
++    if (wanted < 0) {
++        int dummy = 0;
++        wanted = PE_parse_boot_argn("-itlxmesh", &dummy, sizeof(dummy)) ? 1 : 0;
++    }
++    return wanted == 1;
++}
++
++static void wclPublishRoamLock(IOService *service, const ieee80211com *ic)
++{
++    char text[112];
++    if (!wclRoamLockWanted())
++        snprintf(text, sizeof(text), "off");
++    else
++        snprintf(text, sizeof(text), "on; now %s; locks %u, unlocks %u; roam scans held %u",
++                 ic->ic_wcl_roam_lock ? "locked" : "free", wclRoamLocks, wclRoamUnlocks,
++                 ic->ic_wcl_roam_lock_held);
++    service->setProperty("ItlwmXRoamLock", text);
++}
++
+ IOReturn AirportItlwmSkywalkInterface::wclCommand(OSObject *owner, void *a0, void *a1, void *a2, void *)
+ {
+     // Trace the join, scan, leave, key and lifecycle commands; the channel, counter and BSS copies are polled.
+@@ -290,6 +333,13 @@ IOReturn AirportItlwmSkywalkInterface::wclCommandBody(OSObject *, void *a0, void
+         return kIOReturnNotReady;
+     switch (uintptr_t(a1)) {
+         case 18: self->publishEarlyBssid(); return kIOReturnSuccess;
++        case 19: {  // setWCL_SET_ROAM_LOCK with -itlxmesh: one byte, non-zero for lock
++            ieee80211com *ic = self->fHalService->get80211Controller();
++            ic->ic_wcl_roam_lock = *static_cast<const uint8_t *>(a2) != 0;
++            ++(ic->ic_wcl_roam_lock ? wclRoamLocks : wclRoamUnlocks);
++            wclPublishRoamLock(self->instance, ic);
++            return kIOReturnSuccess;
++        }
+         case 13: return self->copyWCLChannels(a2);
+         case 16: {  // getWCL_VALID_CHANNEL_COUNT, under the gate (audit ST04)
+             auto *count = static_cast<unsigned long *>(a2);
+@@ -416,7 +466,7 @@ static void wclScanPublish(IOService *service, const char *last)
+     if (last)
+         service->setProperty("ItlwmScanLast", last);
+ }
+-static uint32_t wclScanPreempts, wclFastLaneRequests;
++static uint32_t wclScanPreempts, wclFastLaneRequests, wclScanDataHolds;
+ 
+ IOReturn AirportItlwmSkywalkInterface::beginWCLScan(apple80211ScanRequest *request)
+ {
+@@ -460,8 +510,13 @@ IOReturn AirportItlwmSkywalkInterface::startWCLScan(apple80211ScanRequest *reque
+     }
+     if (!joinPending && !ic->ic_wcl_join_requested && ic->ic_awdl_unassoc_idle_scan &&
+         ic->ic_state == IEEE80211_S_SCAN && ic->ic_awdl_data_busy && scan.ssidLength == 0) {
+-        ++wclScanStats.busyBgscan;
+-        return kIOReturnBusy;
++        // AirDrop may put off macOS's scan, but not forever: any nearby device's traffic every 3 s refused
++        // every auto-join scan, so Wi-Fi came back late or not at all. Every third scan goes through.
++        if (++wclScanDataHolds % 3) {
++            ++wclScanStats.busyBgscan;
++            instance->setProperty("ItlwmWCLScanDataHolds", wclScanDataHolds, 32);
++            return kIOReturnBusy;
++        }
+     }
+     if (ic->ic_state == IEEE80211_S_AUTH || ic->ic_state == IEEE80211_S_ASSOC) {
+         ++wclScanStats.busyAuth;
+@@ -815,6 +870,7 @@ IOReturn AirportItlwmSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &joi
+     }
+     if (ic->ic_state == IEEE80211_S_RUN || ic->ic_state == IEEE80211_S_AUTH || ic->ic_state == IEEE80211_S_ASSOC)
+         leaveWCLNetwork();
++    ieee80211_mesh_reset(ic);
+     ieee80211_disable_rsn(ic);
+     ieee80211_disable_wep(ic);
+     explicit_bzero(ic->ic_psk, sizeof(ic->ic_psk));
+@@ -976,6 +1032,8 @@ void AirportItlwmSkywalkInterface::finishWCLJoin(uint16_t status, uint16_t reaso
+     explicit_bzero(&deferredJoin, sizeof(deferredJoin));
+     joinTimer->cancelTimeout();
+     wclPost(AirportWCL::ConnectComplete, &event, sizeof(event), true);
++    if (!status)
++        ieee80211_mesh_ready(fHalService->get80211Controller());
+     if (status) {
+         portAuthorized = false;
+         updateWCLLinkQuality(true);
+@@ -1000,6 +1058,7 @@ IOReturn AirportItlwmSkywalkInterface::leaveWCLNetwork()
+ {
+     ieee80211com *ic = fHalService->get80211Controller();
+     portAuthorized = false;
++    ieee80211_mesh_reset(ic);
+     updateWCLLinkQuality(true);
+     joinPending = false;
+     joinDeferred = false;
+@@ -1107,8 +1166,18 @@ void AirportItlwmSkywalkInterface::wclPostLinkQuality()
+     AirportWCL::LqmBeaconUpdate update = {};
+     update.rssiValid = 1;
+     update.rssi = rssi.aggregate_rssi;
++    // WCLNetManager::assocTimerAction leaves the network ("missed beacons timeout") after a minute in which no
++    // update named a beacon or a received frame. The firmware filters most beacons, so with a good link and
++    // traffic it happened (31 Dec 17:49, -55 dBm). Frames received since the last update are named here.
++    const uint64_t *received = fHalService->get80211Controller()->ic_wcl_rx_packets;
++    const uint64_t rxTotal = received[0] + received[1] + received[2] + received[3];
++    if (rxTotal != wclLqmRxSeen) {
++        update.rxFrames = uint32_t(rxTotal - wclLqmRxSeen);
++        update.snapshotValid = update.countersValid = 1;
++    }
+     if (!wclLqmPostAllowed(rssi.aggregate_rssi))
+         return;
++    wclLqmRxSeen = rxTotal;
+     wclPost(AirportWCL::LqmUpdate, &update, sizeof(update), true);
+     if (++wclLqmPeriodicPosts == 1 || !(wclLqmPeriodicPosts % 30)) {
+         instance->setProperty("ItlwmWCLLqmPeriodicPosts", wclLqmPeriodicPosts, 32);
+@@ -1386,7 +1455,16 @@ void AirportItlwmSkywalkInterface::handleWCLEvent(int code, void *data)
+                     finishWCLJoin(event.status, 0, kIOReturnError);
+             }
+             break;
++        case IEEE80211_EVT_MESH_START:
++        case IEEE80211_EVT_MESH_DONE:
++        case IEEE80211_EVT_MESH_FAIL:
++            handleWCLMesh(code);
++            break;
+         case IEEE80211_EVT_STA_DEAUTH: {
++            // During a move neither the old router's goodbye nor the new one's first refusal ends the link: the
++            // move's own time limit decides.
++            if (ic->ic_mesh && ic->ic_mesh->hold)
++                break;
+             portAuthorized = false;
+             updateWCLLinkQuality(true);
+             AirportWCL::DeauthEvent event = {};
+@@ -1401,6 +1479,94 @@ void AirportItlwmSkywalkInterface::handleWCLEvent(int code, void *data)
+     }
+ }
+ 
++// A move to another router of the joined network. macOS keeps the link throughout and hears of it the way Apple's
++// driver tells it: start, chosen router, then the link status with the new BSSID and "done".
++void AirportItlwmSkywalkInterface::handleWCLMesh(int code)
++{
++    ieee80211com *ic = fHalService->get80211Controller();
++    ieee80211_mesh *mesh = ic->ic_mesh;
++    if (!mesh || !portAuthorized)
++        return;
++    const uint32_t reason = 0xe0820c00 | (mesh->reason == 2 ? 14 : 1);
++    if (code == IEEE80211_EVT_MESH_START) {
++        AirportWCL::RoamStartEvent start = {0, reason, 0};
++        wclPost(AirportWCL::RoamStart, &start, sizeof(start), true);
++        AirportWCL::RoamPrepEvent prep = {};
++        memcpy(prep.bssid, mesh->new_bssid, sizeof(prep.bssid));
++        prep.rssi = int16_t(IWM_MIN_DBM + mesh->new_rssi);
++        wclPost(AirportWCL::RoamPrep, &prep, sizeof(prep), true);
++        return;
++    }
++    AirportWCL::RoamDoneEvent done = {};
++    done.reason = reason;
++    done.rssiFrom = IWM_MIN_DBM + mesh->old_rssi;
++    done.rssiTo = IWM_MIN_DBM + mesh->new_rssi;
++    done.channelFrom = mesh->old_channel;
++    done.channelTo = mesh->new_channel;
++    memcpy(done.bssidFrom, mesh->old_bssid, sizeof(done.bssidFrom));
++    memcpy(done.bssidTo, mesh->new_bssid, sizeof(done.bssidTo));
++    if (code == IEEE80211_EVT_MESH_FAIL) {
++        done.status = 1;
++        wclPost(AirportWCL::RoamDone, &done, sizeof(done), true);
++        return;     // the link down follows
++    }
++    const mesh_frame *frame = nullptr;
++    for (const mesh_frame &entry : mesh->frames)
++        if (entry.length && IEEE80211_ADDR_EQ(entry.bssid, mesh->new_bssid))
++            frame = &entry;
++    if (frame) {
++        // The framework reads the new network data as soon as it hears of the move, so it is ready first.
++        memcpy(joinBSSID, mesh->new_bssid, sizeof(joinBSSID));
++        wclBssValid = false;
++        const uint32_t length = frame->length;
++        bzero(wclBeaconInfo, sizeof(wclBeaconInfo));
++        memcpy(wclBeaconInfo, &length, sizeof(length));
++        memcpy(wclBeaconInfo + 4, frame->data, length);
++        wclBeaconInfo[4] = IEEE80211_FC0_SUBTYPE_BEACON;    // a probe response has the same body
++        wclAssociatedBeacons = 1;
++        publishWCLBeacon(ic->ic_bss, frame->data + MESH_FRAME_HDR, length - MESH_FRAME_HDR);
++    }
++    if (!frame || !wclBssValid) {
++        done.status = 1;
++        wclPost(AirportWCL::RoamDone, &done, sizeof(done), true);
++        ieee80211_new_state(ic, IEEE80211_S_SCAN, -1);      // a normal disconnect, macOS joins again
++        return;
++    }
++    AirportWCL::LinkStatusEvent link = {};
++    memcpy(link.bssid, joinBSSID, sizeof(link.bssid));
++    link.up = 1;
++    link.reason = 255;
++    wclLinkIndicated = true;
++    wclPost(AirportWCL::LinkStatus, &link, sizeof(link), true);
++    wclPost(AirportWCL::RoamDone, &done, sizeof(done), true);
++    wclLqmLastPostNs = 0;
++    updateWCLLinkQuality(true);
++}
++
++// ItlwmXMesh, from the 1 s watchdog, only when something changed. No names or addresses.
++void AirportItlwmSkywalkInterface::publishWCLMesh()
++{
++    const ieee80211_mesh *mesh = !wclStopping && fHalService ? fHalService->get80211Controller()->ic_mesh : nullptr;
++    if (!mesh || mesh->changed == wclMeshPublished)
++        return;
++    wclMeshPublished = mesh->changed;
++    unsigned seen = 0;
++    for (const mesh_frame &entry : mesh->frames)
++        seen += entry.length != 0;
++    char text[400];
++    snprintf(text, sizeof(text), "on; %s; router offers 11k %s, 11v %s, 11r %s; same-network radios heard %u, "
++             "router's list %u; scans %u; moves %u, failed %u, last took %u ms, last from channel %u at %d dBm to "
++             "channel %u at %d dBm%s; router asked %u, followed %u; held still %u",
++             mesh->hold ? "moving" : mesh->ready ? "joined" : "not joined",
++             mesh->features & MESH_AP_11K ? "yes" : "no", mesh->features & MESH_AP_11V ? "yes" : "no",
++             mesh->features & MESH_AP_11R ? "yes" : "no", seen, mesh->neighbours, mesh->scans, mesh->moves,
++             mesh->failed, mesh->last_took_ms, mesh->old_channel, mesh->move_ms ? IWM_MIN_DBM + mesh->old_rssi : 0,
++             mesh->new_channel, mesh->move_ms ? IWM_MIN_DBM + mesh->new_rssi : 0,
++             !mesh->move_ms ? "" : mesh->reason == 2 ? " (router's request)" : " (weak signal)",
++             mesh->steers, mesh->steers_followed, mesh->held);
++    instance->setProperty("ItlwmXMesh", text);
++}
++
+ IOReturn AirportItlwmSkywalkInterface::setPM_MODE(apple80211_pm_mode *data)
+ {
+     if (!data)
+@@ -1676,6 +1842,19 @@ IOReturn AirportItlwmSkywalkInterface::setWCL_SET_SCAN_HOME_AWAY_TIME(scanHomeAn
+         return kIOReturnNotReady;
+     return _fCommandGate->runAction(wclCommand, this, reinterpret_cast<void *>(15), data);
+ }
++
++IOReturn AirportItlwmSkywalkInterface::setWCL_SET_ROAM_LOCK(apple80211_set_roam_lock *data)
++{
++    if (!wclRoamLockWanted())
++        return kIOReturnUnsupported;
++    if (!data)
++        return kIOReturnBadArgument;
++    if (!_fCommandGate)
++        return kIOReturnNotReady;
++    if (!canUseCommandGate())
++        return kIOReturnNotReady;
++    return _fCommandGate->runAction(wclCommand, this, reinterpret_cast<void *>(19), data);
++}
+ #endif
+ 
+ #ifdef AIRPORT_WCL
+diff --git a/ForbiddenItlwm/WCL/WCL.hpp b/ForbiddenItlwm/WCL/WCL.hpp
+index db34cd8..df29e99 100644
+--- a/ForbiddenItlwm/WCL/WCL.hpp
++++ b/ForbiddenItlwm/WCL/WCL.hpp
+@@ -77,7 +77,10 @@ enum Message : uint32_t {
+     JoinAbortComplete = 214,
+     LinkStatus = 216,
+     LqmUpdate = 39,
+-    ScanDone = 237
++    ScanDone = 237,
++    RoamStart = 137,
++    RoamPrep = 139,
++    RoamDone = 80
+ };
+ 
+ struct SequoiaLqmUpdate {
+@@ -107,7 +110,8 @@ struct LqmBeaconUpdate {
+     uint8_t noiseValid;                          // 0x0e
+     uint8_t reservedPad;
+     int16_t noise;                               // 0x10
+-    uint8_t prefix[0x28 - 0x12];                 // includes unused CCA
++    uint8_t prefix[0x24 - 0x12];                 // includes unused CCA
++    uint32_t rxFrames;                           // 0x24
+     uint32_t receivedDelta;
+     uint32_t scheduledDelta;
+     uint8_t beaconValid;
+@@ -121,6 +125,7 @@ static_assert(offsetof(LqmBeaconUpdate, snrValid) == 0x0b, "WCL SNR valid offset
+ static_assert(offsetof(LqmBeaconUpdate, snr) == 0x0c, "WCL SNR offset");
+ static_assert(offsetof(LqmBeaconUpdate, noiseValid) == 0x0e, "WCL noise valid offset");
+ static_assert(offsetof(LqmBeaconUpdate, noise) == 0x10, "WCL noise offset");
++static_assert(offsetof(LqmBeaconUpdate, rxFrames) == 0x24, "WCL received frames offset");
+ static_assert(offsetof(LqmBeaconUpdate, receivedDelta) == 0x28, "WCL beacon delta offset");
+ static_assert(offsetof(LqmBeaconUpdate, rssi) == 4, "WCL LQM RSSI offset");
+ static_assert(offsetof(LqmBeaconUpdate, beaconValid) == 0x30, "WCL beacon valid offset");
+@@ -219,6 +224,36 @@ struct LinkStatusEvent {
+ static_assert(sizeof(LinkStatusEvent) == 16, "LinkStatusEvent size");
+ static_assert(offsetof(LinkStatusEvent, up) == 6, "LinkStatusEvent up offset");
+ 
++// The three messages of a move the driver makes itself (IO80211Family 26.7.5: WCLRoamManager, WCLNetManager).
++struct RoamStartEvent {
++    uint32_t status;
++    uint32_t reason;        // 0xe0820c00 | firmware reason: 1 weak signal, 14 asked by the router
++    uint32_t flags;
++};
++static_assert(sizeof(RoamStartEvent) == 0xc, "RoamStartEvent size");
++
++struct RoamPrepEvent {
++    uint32_t status;
++    uint8_t bssid[6];
++    int16_t rssi;
++};
++static_assert(sizeof(RoamPrepEvent) == 0xc && offsetof(RoamPrepEvent, rssi) == 0xa, "RoamPrepEvent layout");
++
++struct RoamDoneEvent {
++    uint32_t status;
++    uint32_t reason;
++    uint64_t start, end;
++    uint32_t profile, flags;
++    int32_t rssiFrom, rssiTo;
++    uint32_t channelFrom, channelTo;
++    uint8_t reserved0[0x58 - 0x30];
++    uint8_t bssidFrom[6], bssidTo[6];
++    uint8_t reserved1[0xa8 - 0x64];
++};
++static_assert(sizeof(RoamDoneEvent) == 0xa8, "RoamDoneEvent size");
++static_assert(offsetof(RoamDoneEvent, rssiFrom) == 0x20 && offsetof(RoamDoneEvent, channelTo) == 0x2c &&
++              offsetof(RoamDoneEvent, bssidTo) == 0x5e, "RoamDoneEvent layout");
++
+ struct DeauthEvent {
+     int32_t driverStatus;
+     int32_t driverReason;
+diff --git a/include/AWDLStallTimeline.hpp b/include/AWDLStallTimeline.hpp
+index 5e1d576..6dd1887 100644
+--- a/include/AWDLStallTimeline.hpp
++++ b/include/AWDLStallTimeline.hpp
+@@ -9,7 +9,8 @@ namespace ItlAWDL {
+ // counters plus a few states. When a busy second is followed by a quiet one, the last
+ // kCaptureLen seconds are copied, kCaptureAfter seconds later, so the seconds around the stall
+ // survive the next transfer. The end of a normal transfer looks the same; match captures against
+-// sharingd's TransferResult times. Diagnostic only; it changes nothing.
++// sharingd's TransferResult times. kAir and kAcked cover aggregates only: in a light second most
++// frames go out singly and show in kRespOk and kRespFail instead. Diagnostic only; it changes nothing.
+ struct StallTimeline {
+     // Cumulative counters, sampled once a second.
+     enum Counter : unsigned {
+@@ -35,6 +36,8 @@ struct StallTimeline {
+         kAf6,          // our channel-6 frames completed OK
+         kRx80,         // unicast data heard at 80 MHz
+         kTlcUpdates,   // firmware rate-control updates for the peer's station
++        kRespOk,       // frames on the peer's aggregation queue sent singly and acknowledged (no block-ack report)
++        kRespFail,     // of those sent singly, not acknowledged after every retry
+         kCounters
+     };
+     // States, as they are at the sample.
+diff --git a/itl80211/openbsd/net80211/ieee80211.c b/itl80211/openbsd/net80211/ieee80211.c
+index 99b659e..fdebabd 100644
+--- a/itl80211/openbsd/net80211/ieee80211.c
++++ b/itl80211/openbsd/net80211/ieee80211.c
+@@ -69,6 +69,10 @@
+ 
+ #include <net80211/ieee80211_var.h>
+ #include <net80211/ieee80211_priv.h>
++#ifdef AIRPORT_WCL
++#include <net80211/ieee80211_mesh.h>
++static int ieee80211_mesh_timer(struct ieee80211com *);
++#endif
+ 
+ #ifdef IEEE80211_DEBUG
+ int	ieee80211_debug = 0;
+@@ -160,6 +164,20 @@ ieee80211_bgscan_timeout(void *arg)
+ {
+     struct _ifnet *ifp = (struct _ifnet *)arg;
+     
++#ifdef AIRPORT_WCL
++    /*
++     * -itlxmesh: while macOS holds its roam lock (a join, or a real-time AWDL session such as Universal
++     * Control) the driver starts no roam scan of its own. The lock is only ever set with the option on. A weak
++     * signal arms this timer again from ieee80211_input, so roam scans resume by themselves once it is off.
++     */
++    struct ieee80211com *ic = (struct ieee80211com *)ifp;
++    if (ieee80211_mesh_timer(ic))
++        return;
++    if (ic->ic_wcl_roam_lock) {
++        ic->ic_wcl_roam_lock_held++;
++        return;
++    }
++#endif
+     ieee80211_begin_bgscan(ifp);
+ }
+ 
+@@ -903,6 +921,9 @@ ieee80211_watchdog(struct _ifnet *ifp)
+ {
+     struct ieee80211com *ic = (struct ieee80211com *)ifp;
+     
++#ifdef AIRPORT_WCL
++    ieee80211_mesh_tick(ic);
++#endif
+     if (ic->ic_mgt_timer && --ic->ic_mgt_timer == 0) {
+         if (ic->ic_opmode == IEEE80211_M_STA &&
+             (ic->ic_state == IEEE80211_S_AUTH ||
+@@ -1594,3 +1615,417 @@ ieee80211_plcp2rate(u_int8_t plcp, enum ieee80211_phymode mode)
+     
+     return 0;
+ }
++
++#ifdef AIRPORT_WCL
++/*
++ * -itlxmesh: moving between the access points of one network (see ieee80211_mesh.h). ic_mesh is NULL without the
++ * option and "ready" is set only once a password network is joined, so nothing here runs otherwise.
++ */
++static bool
++ieee80211_mesh_locked(struct ieee80211com *ic)
++{
++    const uint64_t now = airport_up_time();
++
++    return ic->ic_wcl_roam_lock ||
++        (ic->ic_mesh_awdl_us != NULL && *ic->ic_mesh_awdl_us != 0 &&
++         now < *ic->ic_mesh_awdl_us / 1000 + MESH_AWDL_QUIET_MS);
++}
++
++static const struct mesh_frame *
++ieee80211_mesh_frame_of(const struct ieee80211_mesh *mesh, const u_int8_t *bssid)
++{
++    int i;
++
++    for (i = 0; i < MESH_MAX_FRAMES; i++)
++        if (mesh->frames[i].length && IEEE80211_ADDR_EQ(mesh->frames[i].bssid, bssid))
++            return &mesh->frames[i];
++    return NULL;
++}
++
++u_int8_t
++ieee80211_mesh_features(struct ieee80211com *ic, const u_int8_t *bssid)
++{
++    const struct mesh_frame *f;
++
++    if (ic->ic_mesh == NULL || (f = ieee80211_mesh_frame_of(ic->ic_mesh, bssid)) == NULL)
++        return 0;
++    return mesh_ap_features(f->data + MESH_FRAME_HDR, f->length - MESH_FRAME_HDR);
++}
++
++/* Keep the last beacon or probe response of each access point of the wanted network. */
++void
++ieee80211_mesh_note(struct ieee80211com *ic, const struct ieee80211_node *ni, const u_int8_t *frame, size_t length,
++    int isprobe)
++{
++    struct ieee80211_mesh *mesh = ic->ic_mesh;
++    const uint64_t now = airport_up_time();
++    int slot;
++
++    if (mesh == NULL || ic->ic_des_esslen == 0 || ni->ni_esslen != ic->ic_des_esslen ||
++        memcmp(ni->ni_essid, ic->ic_des_essid, ic->ic_des_esslen) ||
++        length < MESH_FRAME_HDR || length > MESH_FRAME_MAX)
++        return;
++    slot = mesh_frame_slot(mesh->frames, MESH_MAX_FRAMES, ni->ni_bssid, ni->ni_rssi);
++    if (slot < 0)
++        return;
++    struct mesh_frame *f = &mesh->frames[slot];
++    const bool same = f->length && IEEE80211_ADDR_EQ(f->bssid, ni->ni_bssid);
++    if (!same)
++        mesh->changed++;
++    f->rssi = ni->ni_rssi;
++    f->channel = ieee80211_chan2ieee(ic, ni->ni_chan);
++    if (!(same && f->beacon && isprobe && now - f->seen_ms < 60000)) {
++        IEEE80211_ADDR_COPY(f->bssid, ni->ni_bssid);
++        memcpy(f->data, frame, length);
++        f->length = (uint16_t)length;
++        f->beacon = !isprobe;
++    }
++    f->seen_ms = now;
++}
++
++static void
++ieee80211_mesh_cancel_switch(struct ieee80211com *ic)
++{
++    struct ieee80211_node *ni = ic->ic_bss;
++
++    if (ni != NULL && ni->ni_unref_cb != NULL) {
++        if (ni->ni_unref_arg != NULL)
++            free(ni->ni_unref_arg);
++        ni->ni_unref_arg = NULL;
++        ni->ni_unref_arg_size = 0;
++        ni->ni_unref_cb = NULL;
++        ic->ic_xflags &= ~IEEE80211_F_TX_MGMT_ONLY;
++    }
++}
++
++/* Another network is about to be joined, or this one is left. */
++void
++ieee80211_mesh_reset(struct ieee80211com *ic)
++{
++    struct ieee80211_mesh *mesh = ic->ic_mesh;
++    int i;
++
++    if (mesh == NULL)
++        return;
++    if (mesh->hold) {
++        ieee80211_mesh_cancel_switch(ic);
++        timeout_del(&ic->ic_bgscan_timeout);
++    }
++    mesh->ready = mesh->hold = mesh->steer = mesh->restricted = 0;
++    mesh->features = mesh->neighbours = mesh->asked = mesh->awdl_defers = 0;
++    mesh->up_ms = 0;
++    mesh->cur_rssi = 0;
++    mesh->last_scan_ms = mesh->last_move_ms = 0;
++    for (i = 0; i < MESH_MAX_FRAMES; i++)
++        mesh->frames[i].length = mesh->frames[i].rssi = 0;
++    mesh->changed++;
++}
++
++void
++ieee80211_mesh_ready(struct ieee80211com *ic)
++{
++    struct ieee80211_mesh *mesh = ic->ic_mesh;
++
++    if (mesh == NULL || ic->ic_wcl_enterprise || !(ic->ic_flags & IEEE80211_F_RSNON) ||
++        !((ic->ic_flags & IEEE80211_F_PSK) || ic->ic_sae_pt_valid))
++        return;
++    mesh->ready = 1;
++    mesh->up_ms = 0;
++    mesh->changed++;
++}
++
++static bool
++ieee80211_mesh_scan(struct ieee80211com *ic, const struct mesh_neighbour *list, int count, const u_int8_t *map)
++{
++    struct ieee80211_mesh *mesh = ic->ic_mesh;
++    int i, usable = 0;
++
++    memset(mesh->channels, 0, sizeof(mesh->channels));
++    if (map != NULL)
++        memcpy(mesh->channels, map, sizeof(mesh->channels));
++    for (i = 0; i < count; i++)
++        setbit(mesh->channels, list[i].channel);
++    for (i = 1; i <= IEEE80211_CHAN_MAX && i < 256; i++)
++        if (isset(mesh->channels, i) && ic->ic_channels[i].ic_flags != 0)
++            usable++;
++    mesh->restricted = usable != 0;
++    mesh->last_scan_ms = airport_up_time();
++    mesh->old_rssi = mesh->cur_rssi;
++    ieee80211_begin_bgscan(&ic->ic_if);
++    if (!(ic->ic_flags & IEEE80211_F_BGSCAN)) {
++        mesh->restricted = 0;
++        return false;
++    }
++    mesh->scans++;
++    mesh->changed++;
++    return true;
++}
++
++/* The background scan timer. Returns true when it was dealt with here. */
++static int
++ieee80211_mesh_timer(struct ieee80211com *ic)
++{
++    struct ieee80211_mesh *mesh = ic->ic_mesh;
++    struct ieee80211_node *ni = ic->ic_bss;
++
++    if (mesh == NULL || !mesh->ready)
++        return 0;
++    if (mesh->hold) {
++        /* Frames still count as on their way to the old access point: switch now, the driver flushes them. */
++        if (mesh->hold == 1 && ni->ni_unref_cb != NULL) {
++            void (*cb)(struct ieee80211com *, struct ieee80211_node *) = ni->ni_unref_cb;
++            ni->ni_unref_cb = NULL;
++            (*cb)(ic, ni);
++            ic->ic_bss->ni_unref_arg = NULL;
++            ic->ic_bss->ni_unref_arg_size = 0;
++        }
++        return 1;
++    }
++    if (ic->ic_wcl_roam_lock) {
++        mesh->held++;
++        mesh->last_scan_ms = airport_up_time();
++        return 0;           /* counted by the caller too */
++    }
++    if (ieee80211_mesh_locked(ic) && mesh->awdl_defers < MESH_AWDL_DEFERS) {
++        mesh->awdl_defers++;
++        mesh->held++;
++        mesh->last_scan_ms = airport_up_time();
++        return 1;
++    }
++    mesh->awdl_defers = 0;
++    /*
++     * First only the channels where the network's other radios were heard or its router lists them, then all.
++     * The short scan matters: Universal Control locks roaming a few seconds after the laptop was carried away.
++     */
++    u_int8_t map[32];
++    int i, known = mesh->neighbours;
++    memcpy(map, mesh->neighbour_channels, sizeof(map));
++    if (!known)
++        memset(map, 0, sizeof(map));
++    for (i = 0; i < MESH_MAX_FRAMES; i++)
++        if (mesh->frames[i].length && !IEEE80211_ADDR_EQ(mesh->frames[i].bssid, ni->ni_bssid)) {
++            setbit(map, mesh->frames[i].channel);
++            known++;
++        }
++    (void)ieee80211_mesh_scan(ic, NULL, 0, known && (ic->ic_bgscan_fail & 1) == 0 ? map : NULL);
++    return 1;
++}
++
++/* Called for every frame received while joined. Returns true when mesh handling replaces net80211's own. */
++int
++ieee80211_mesh_signal(struct ieee80211com *ic, const struct ieee80211_frame *wh, int rssi)
++{
++    struct ieee80211_mesh *mesh = ic->ic_mesh;
++    struct ieee80211_node *ni = ic->ic_bss;
++    const uint64_t now = airport_up_time();
++
++    if (mesh == NULL || !mesh->ready)
++        return 0;
++    if (mesh->hold || rssi <= 0 || !IEEE80211_ADDR_EQ(wh->i_addr2, ni->ni_bssid))
++        return 1;
++    if (mesh->up_ms == 0)
++        mesh->up_ms = now;
++    else if (!mesh->asked && now - mesh->up_ms > 3000 && ic->ic_state == IEEE80211_S_RUN && ni->ni_port_valid) {
++        /* Joined for three seconds: ask once for the router's neighbours. */
++        mesh->asked = 1;
++        mesh->features = ieee80211_mesh_features(ic, ni->ni_bssid);
++        mesh->changed++;
++        if (mesh->features & MESH_AP_11K) {
++            if (++mesh->token == 0)
++                mesh->token = 1;
++            IEEE80211_SEND_ACTION(ic, ni, IEEE80211_CATEG_RADIO_MSRMNT, 4, mesh->token);
++        }
++    }
++    if ((mesh->steer || mesh->restricted) && now - mesh->last_scan_ms > 15000)
++        mesh->steer = mesh->restricted = 0;
++    mesh->cur_rssi = mesh->cur_rssi ? (u_int8_t)((mesh->cur_rssi * 7 + rssi + 4) / 8) : (u_int8_t)rssi;
++    if (ic->ic_flags & IEEE80211_F_BGSCAN)
++        return 1;
++    if (mesh->cur_rssi >= MESH_WEAK)
++        timeout_del(&ic->ic_bgscan_timeout);
++    else if (!timeout_pending(&ic->ic_bgscan_timeout))
++        timeout_add_msec(&ic->ic_bgscan_timeout,
++            mesh_scan_delay_ms(ic->ic_bgscan_fail, now, mesh->last_scan_ms));
++    return 1;
++}
++
++static void
++ieee80211_mesh_answer(struct ieee80211com *ic, u_int8_t status, const u_int8_t *target)
++{
++    struct ieee80211_mesh *mesh = ic->ic_mesh;
++
++    mesh->resp_status = status;
++    if (target != NULL)
++        IEEE80211_ADDR_COPY(mesh->resp_target, target);
++    IEEE80211_SEND_ACTION(ic, ic->ic_bss, IEEE80211_CATEG_WNM, 8, mesh->req.token);
++    mesh->steer = 0;
++}
++
++/* Action frames of the current access point: its neighbour list and its requests to move. */
++void
++ieee80211_mesh_action(struct ieee80211com *ic, const u_int8_t *frm, size_t length)
++{
++    struct ieee80211_mesh *mesh = ic->ic_mesh;
++    int i;
++
++    if (mesh == NULL || !mesh->ready || mesh->hold || ic->ic_state != IEEE80211_S_RUN || !ic->ic_bss->ni_port_valid)
++        return;
++    if (frm[0] == IEEE80211_CATEG_RADIO_MSRMNT) {
++        struct mesh_neighbour list[MESH_MAX_NEIGHBOURS];
++        if (length < 3 || frm[1] != 5 || frm[2] != mesh->token || !mesh->asked)
++            return;
++        mesh->neighbours = mesh_parse_neighbours(frm + 3, length - 3, list, MESH_MAX_NEIGHBOURS);
++        memset(mesh->neighbour_channels, 0, sizeof(mesh->neighbour_channels));
++        for (i = 0; i < mesh->neighbours; i++)
++            setbit(mesh->neighbour_channels, list[i].channel);
++        mesh->changed++;
++        return;
++    }
++    if (!mesh_parse_btm_req(frm, length, &mesh->req))
++        return;
++    mesh->steers++;
++    mesh->changed++;
++    const bool must = mesh->req.disassoc && !mesh->req.ess_disassoc;
++    const bool recent = mesh->last_move_ms != 0 &&
++        airport_up_time() - mesh->last_move_ms < MESH_STEER_GAP_S * 1000;
++    if (!must && (mesh->req.ess_disassoc || recent || ieee80211_mesh_locked(ic))) {
++        mesh->held++;
++        ieee80211_mesh_answer(ic, 1, NULL);
++        return;
++    }
++    mesh->steer = 1;
++    if (!ieee80211_mesh_scan(ic, mesh->req.list, mesh->req.count, NULL))
++        ieee80211_mesh_answer(ic, 1, NULL);
++}
++
++/* The scan is over: the access point to move to, or NULL to stay. curbs is the current one if it was heard. */
++struct ieee80211_node *
++ieee80211_mesh_choose(struct ieee80211com *ic, const struct ieee80211_node *curbs)
++{
++    struct ieee80211_mesh *mesh = ic->ic_mesh;
++    struct ieee80211_node *ni, *best = NULL;
++    const struct ieee80211_node *bss = ic->ic_bss;
++    const uint64_t now = airport_up_time();
++    const bool steer = mesh->steer;
++    const bool must = steer && mesh->req.disassoc;
++    int best_score = 0, best_pref = -1, current;
++
++    mesh->restricted = 0;
++    if (!mesh->ready)
++        return NULL;
++    current = mesh->old_rssi;
++    if (curbs != NULL && (int)curbs->ni_rssi > current)
++        current = curbs->ni_rssi;
++    current = mesh_score(current, IEEE80211_IS_CHAN_5GHZ(bss->ni_chan),
++        (bss->ni_chan->ic_flags & IEEE80211_CHAN_DFS) != 0);
++
++    /* AirDrop or Universal Control may have started during the scan. */
++    if (ic->ic_des_esslen != 0 && (must || !ieee80211_mesh_locked(ic))) {
++        RB_FOREACH(ni, ieee80211_tree, &ic->ic_tree) {
++            const struct mesh_frame *f;
++            u_int8_t pref = 0;
++            int score;
++
++            if (ni->ni_fails || ni->ni_chan == IEEE80211_CHAN_ANYC ||
++                IEEE80211_ADDR_EQ(ni->ni_bssid, bss->ni_bssid) ||
++                (f = ieee80211_mesh_frame_of(mesh, ni->ni_bssid)) == NULL || now - f->seen_ms > 20000 ||
++                ieee80211_match_bss(ic, ni, 1) != 0)
++                continue;
++            if (steer && (!mesh_btm_allows(&mesh->req, ni->ni_bssid, &pref) ||
++                ni->ni_rssi < (must ? MESH_LAST_CHANCE_MIN : MESH_STEER_MIN)))
++                continue;
++            score = mesh_score(ni->ni_rssi, IEEE80211_IS_CHAN_5GHZ(ni->ni_chan),
++                (ni->ni_chan->ic_flags & IEEE80211_CHAN_DFS) != 0);
++            if (best == NULL || pref > best_pref || (pref == best_pref && score > best_score)) {
++                best = ni;
++                best_pref = pref;
++                best_score = score;
++            }
++        }
++        if (best != NULL && !steer && !mesh_better(best_score, current))
++            best = NULL;
++    } else
++        mesh->held++;
++    if (steer) {
++        mesh->reason = 2;
++        ieee80211_mesh_answer(ic, best != NULL ? 0 : 7, best != NULL ? best->ni_bssid : NULL);
++    } else
++        mesh->reason = 1;
++    mesh->changed++;
++    return best;
++}
++
++/* The goodbye to the old access point is queued. From here macOS sees one link until the move is done or failed. */
++void
++ieee80211_mesh_commit(struct ieee80211com *ic, const struct ieee80211_node *next)
++{
++    struct ieee80211_mesh *mesh = ic->ic_mesh;
++    const struct ieee80211_node *bss = ic->ic_bss;
++
++    IEEE80211_ADDR_COPY(mesh->old_bssid, bss->ni_bssid);
++    IEEE80211_ADDR_COPY(mesh->new_bssid, next->ni_bssid);
++    mesh->old_channel = ieee80211_chan2ieee(ic, bss->ni_chan);
++    mesh->new_channel = ieee80211_chan2ieee(ic, next->ni_chan);
++    mesh->new_rssi = next->ni_rssi;
++    mesh->hold = 1;
++    mesh->hold_ticks = 0;
++    mesh->move_ms = airport_up_time();
++    if (mesh->reason == 2)
++        mesh->steers_followed++;
++    IEEE80211_ADDR_COPY(ic->ic_des_bssid, next->ni_bssid);
++    if (ic->ic_event_handler)
++        (*ic->ic_event_handler)(ic, IEEE80211_EVT_MESH_START, NULL);
++    timeout_del(&ic->ic_bgscan_timeout);
++    timeout_add_msec(&ic->ic_bgscan_timeout, MESH_FORCE_SWITCH_MS);
++}
++
++int
++ieee80211_mesh_holds(struct ieee80211com *ic, enum ieee80211_state nstate)
++{
++    return ic->ic_mesh != NULL && ic->ic_mesh->hold && nstate >= IEEE80211_S_AUTH;
++}
++
++/* Every link change passes here first. During a move "up" is its end and "down" its failure. */
++void
++ieee80211_mesh_link(struct ieee80211com *ic, int up)
++{
++    struct ieee80211_mesh *mesh = ic->ic_mesh;
++
++    /* "Up" before the switch is the old access point renewing its keys, not the end of the move. */
++    if (mesh == NULL || !mesh->hold || (up && mesh->hold == 1))
++        return;
++    mesh->hold = 0;
++    mesh->changed++;
++    mesh->cur_rssi = 0;
++    mesh->asked = mesh->neighbours = 0;
++    mesh->up_ms = 0;
++    mesh->last_scan_ms = 0;
++    ic->ic_bgscan_fail = 0;
++    if (up) {
++        mesh->moves++;
++        mesh->last_move_ms = airport_up_time();
++        mesh->last_took_ms = (uint32_t)(mesh->last_move_ms - mesh->move_ms);
++    } else {
++        mesh->failed++;
++        ieee80211_mesh_cancel_switch(ic);
++        timeout_del(&ic->ic_bgscan_timeout);
++    }
++    if (ic->ic_event_handler)
++        (*ic->ic_event_handler)(ic, up ? IEEE80211_EVT_MESH_DONE : IEEE80211_EVT_MESH_FAIL, NULL);
++}
++
++/* Once a second, from the watchdog, which holds no gate: only ask for a new state here. */
++void
++ieee80211_mesh_tick(struct ieee80211com *ic)
++{
++    struct ieee80211_mesh *mesh = ic->ic_mesh;
++
++    if (mesh == NULL || !mesh->hold)
++        return;
++    if (++mesh->hold_ticks % MESH_HOLD_S)
++        return;
++    /* Not joined in time. The scan state takes the link down, which ends the move as failed. */
++    ic->ic_mgt_timer = 0;
++    ieee80211_new_state(ic, IEEE80211_S_SCAN, -1);
++}
++#endif
+diff --git a/itl80211/openbsd/net80211/ieee80211_input.c b/itl80211/openbsd/net80211/ieee80211_input.c
+index 4479dcd..ef8b31e 100644
+--- a/itl80211/openbsd/net80211/ieee80211_input.c
++++ b/itl80211/openbsd/net80211/ieee80211_input.c
+@@ -447,6 +447,11 @@ ieee80211_inputm(struct _ifnet *ifp, mbuf_t m, struct ieee80211_node *ni,
+         
+         if (ic->ic_state == IEEE80211_S_RUN && ic->ic_bgscan_start) {
+             /* Cancel or start background scan based on RSSI. */
++#ifdef AIRPORT_WCL
++            if (ieee80211_mesh_signal(ic, wh, rxi->rxi_rssi))
++                ;
++            else
++#endif
+             if ((*ic->ic_node_checkrssi)(ic, ni))
+                 timeout_del(&ic->ic_bgscan_timeout);
+             else if (!timeout_pending(&ic->ic_bgscan_timeout) &&
+@@ -2302,6 +2307,7 @@ ieee80211_recv_probe_resp(struct ieee80211com *ic, mbuf_t m,
+         const uint8_t *ies = (const uint8_t *)&wh[1] + 12;
+         const uint8_t *end = mtod(m, const uint8_t *) + mbuf_len(m);
+         if (end >= ies) {
++            ieee80211_mesh_note(ic, ni, (const uint8_t *)wh, (size_t)(end - (const uint8_t *)wh), isprobe);
+             struct ieee80211_beacon_event event = {ni, ies, (size_t)(end - ies),
+                 (const uint8_t *)wh, (size_t)(end - (const uint8_t *)wh)};
+             ic->ic_event_handler(ic, IEEE80211_EVT_BEACON, &event);
+@@ -3678,6 +3684,15 @@ ieee80211_recv_action(struct ieee80211com *ic, mbuf_t m,
+ #endif
+             }
+             break;
++#ifdef AIRPORT_WCL
++        case IEEE80211_CATEG_RADIO_MSRMNT:
++        case IEEE80211_CATEG_WNM:
++            if (ic->ic_mesh != NULL && ic->ic_opmode == IEEE80211_M_STA &&
++                !IEEE80211_IS_MULTICAST(wh->i_addr1) &&
++                IEEE80211_ADDR_EQ(wh->i_addr2, ic->ic_bss->ni_bssid))
++                ieee80211_mesh_action(ic, frm, mbuf_len(m) - sizeof(*wh));
++            break;
++#endif
+         default:
+             DPRINTF(("action frame category %d not handled\n", frm[0]));
+             break;
+diff --git a/itl80211/openbsd/net80211/ieee80211_mesh.h b/itl80211/openbsd/net80211/ieee80211_mesh.h
+new file mode 100644
+index 0000000..c048539
+--- /dev/null
++++ b/itl80211/openbsd/net80211/ieee80211_mesh.h
+@@ -0,0 +1,256 @@
++/*
++ * ieee80211_mesh.h: moving between the access points (mesh routers) of one network, option -itlxmesh (XPS).
++ *
++ * macOS (WCL) joins one BSSID and leaves later moves to the driver, as Apple's firmware makes them. This driver
++ * kept that BSSID until its beacons stopped. With the option it
++ *   - looks for a clearly better access point of the same network while the signal is weak,
++ *   - follows the router's own request to move (802.11v BSS transition management),
++ *   - uses the router's list of its neighbours (802.11k) to scan only their channels.
++ * Every move is a full authentication, association and 4-way handshake with the new access point (802.11r is not
++ * used), made by the driver with the password material of the join, so only WPA2 and WPA3 password networks move.
++ *
++ * This header has only plain functions, for tests/mesh_roam.cpp. The state machine is at the end of ieee80211.c.
++ */
++#ifndef _NET80211_IEEE80211_MESH_H_
++#define _NET80211_IEEE80211_MESH_H_
++
++#include <stdint.h>
++#include <stddef.h>
++#include <string.h>
++
++#define MESH_AP_11K 0x01    /* neighbour report */
++#define MESH_AP_11V 0x02    /* BSS transition management */
++#define MESH_AP_11R 0x04    /* fast transition, reported only */
++
++#define MESH_MAX_NEIGHBOURS 16
++#define MESH_MAX_FRAMES 8
++#define MESH_FRAME_MAX 0x800
++#define MESH_FRAME_HDR 36       /* 802.11 header + timestamp, interval, capabilities */
++
++/* Signal values are net80211's here: dBm + 100. */
++#define MESH_WEAK 34            /* below -66 dBm a better access point is looked for */
++#define MESH_GOOD_5GHZ 28       /* -72 dBm: from here up 5 GHz is preferred */
++#define MESH_BONUS_5GHZ 15
++#define MESH_PENALTY_DFS 5      /* AWDL can't share a radar channel */
++#define MESH_MARGIN 8           /* own moves: this much better than the current one */
++#define MESH_STEER_MIN 25       /* router's request: at least -75 dBm */
++#define MESH_LAST_CHANCE_MIN 12 /* the router is about to drop us: at least -88 dBm */
++
++#define MESH_FIRST_SCAN_MS 1000
++#define MESH_SCAN_STEP_S 15
++#define MESH_SCAN_MAX_S 120
++#define MESH_STEER_GAP_S 15     /* between two moves the router asks for */
++#define MESH_HOLD_S 5           /* a move not finished by then ends in a normal disconnect */
++#define MESH_AWDL_QUIET_MS 3000 /* no own scan while AirDrop and the like send */
++#define MESH_AWDL_DEFERS 8      /* but not for ever */
++#define MESH_FORCE_SWITCH_MS 300
++
++struct mesh_neighbour {
++    uint8_t bssid[6];
++    uint8_t channel;
++    uint8_t has_pref;
++    uint8_t pref;
++};
++
++struct mesh_btm_req {
++    uint8_t token;
++    uint8_t has_list;
++    uint8_t abridged;
++    uint8_t disassoc;       /* we are dropped after the timer */
++    uint8_t ess_disassoc;   /* the whole network goes away */
++    uint8_t count;
++    struct mesh_neighbour list[MESH_MAX_NEIGHBOURS];
++};
++
++static inline const uint8_t *
++mesh_find_ie(const uint8_t *ies, size_t len, uint8_t id)
++{
++    while (len >= 2 && (size_t)ies[1] + 2 <= len) {
++        if (ies[0] == id)
++            return ies;
++        len -= (size_t)ies[1] + 2;
++        ies += (size_t)ies[1] + 2;
++    }
++    return NULL;
++}
++
++/* What an access point announces in its beacon. */
++static inline uint8_t
++mesh_ap_features(const uint8_t *ies, size_t len)
++{
++    uint8_t f = 0;
++    const uint8_t *e;
++
++    if ((e = mesh_find_ie(ies, len, 70)) != NULL && e[1] >= 1 && (e[2] & 0x02))
++        f |= MESH_AP_11K;
++    if ((e = mesh_find_ie(ies, len, 127)) != NULL && e[1] >= 3 && (e[4] & 0x08))
++        f |= MESH_AP_11V;
++    if ((e = mesh_find_ie(ies, len, 54)) != NULL && e[1] >= 3)
++        f |= MESH_AP_11R;
++    return f;
++}
++
++/* Neighbour Report elements (id 52); anything else and broken ones are skipped. Returns how many were kept. */
++static inline uint8_t
++mesh_parse_neighbours(const uint8_t *p, size_t len, struct mesh_neighbour *out, uint8_t max)
++{
++    uint8_t n = 0;
++
++    while (len >= 2 && (size_t)p[1] + 2 <= len && n < max) {
++        const size_t body = p[1];
++        const uint8_t *e = p + 2;
++        if (p[0] == 52 && body >= 13) {
++            const uint8_t opclass = e[10];
++            /* 6 GHz classes number their channels from 1 again; this card has no 6 GHz. */
++            if (!(opclass >= 131 && opclass <= 137) && e[11] != 0) {
++                struct mesh_neighbour *nb = &out[n++];
++                memset(nb, 0, sizeof(*nb));
++                memcpy(nb->bssid, e, 6);
++                nb->channel = e[11];
++                const uint8_t *pref = mesh_find_ie(e + 13, body - 13, 3);
++                if (pref != NULL && pref[1] >= 1) {
++                    nb->has_pref = 1;
++                    nb->pref = pref[2];
++                }
++            }
++        }
++        len -= body + 2;
++        p += body + 2;
++    }
++    return n;
++}
++
++/* BSS Transition Management Request, from the category byte on. */
++static inline int
++mesh_parse_btm_req(const uint8_t *p, size_t len, struct mesh_btm_req *out)
++{
++    size_t at = 7;
++
++    memset(out, 0, sizeof(*out));
++    if (len < at || p[0] != 10 || p[1] != 7)
++        return 0;
++    const uint8_t mode = p[3];
++    out->token = p[2];
++    out->abridged = (mode & 0x02) != 0;
++    out->disassoc = (mode & 0x04) != 0;
++    out->ess_disassoc = (mode & 0x10) != 0;
++    if (mode & 0x08)
++        at += 12;
++    if (mode & 0x10) {
++        if (len < at + 1)
++            return 0;
++        at += 1 + (size_t)p[at];
++    }
++    if (len < at)
++        return 0;
++    if (mode & 0x01) {
++        out->count = mesh_parse_neighbours(p + at, len - at, out->list, MESH_MAX_NEIGHBOURS);
++        out->has_list = out->count != 0;
++    }
++    return 1;
++}
++
++/* May the router's request end at this access point? Preference 0 excludes it. */
++static inline int
++mesh_btm_allows(const struct mesh_btm_req *req, const uint8_t *bssid, uint8_t *pref)
++{
++    uint8_t i;
++
++    *pref = 0;
++    for (i = 0; i < req->count; i++) {
++        if (memcmp(req->list[i].bssid, bssid, 6))
++            continue;
++        if (req->list[i].has_pref && req->list[i].pref == 0)
++            return 0;
++        *pref = req->list[i].has_pref ? req->list[i].pref : 1;
++        return 1;
++    }
++    return !req->has_list || !req->abridged;
++}
++
++static inline int
++mesh_score(int rssi, int is5ghz, int dfs)
++{
++    return rssi + (is5ghz && rssi >= MESH_GOOD_5GHZ ? MESH_BONUS_5GHZ : 0) - (dfs ? MESH_PENALTY_DFS : 0);
++}
++
++/* An own move needs a clear gain, so two similar access points never take turns. */
++static inline int
++mesh_better(int candidate_score, int current_score)
++{
++    return candidate_score >= current_score + MESH_MARGIN;
++}
++
++/* Milliseconds until the next own scan, after fail scans that found nothing better. */
++static inline int
++mesh_scan_delay_ms(uint32_t fail, uint64_t now_ms, uint64_t last_scan_ms)
++{
++    uint32_t s;
++
++    if (fail == 0 && (last_scan_ms == 0 || now_ms - last_scan_ms >= MESH_SCAN_STEP_S * 1000))
++        return MESH_FIRST_SCAN_MS;
++    s = (fail == 0 ? 1 : fail) * MESH_SCAN_STEP_S;
++    return (int)((s > MESH_SCAN_MAX_S ? MESH_SCAN_MAX_S : s) * 1000);
++}
++
++struct mesh_frame {
++    uint8_t bssid[6];
++    uint8_t rssi;
++    uint8_t channel;
++    uint8_t beacon;         /* a real beacon, not a probe response */
++    uint16_t length;        /* 0 = free */
++    uint64_t seen_ms;
++    uint8_t data[MESH_FRAME_MAX];
++};
++
++/* Where a frame of this access point goes: its own slot, a free one, else that of the weakest one it beats. */
++static inline int
++mesh_frame_slot(const struct mesh_frame *f, int n, const uint8_t *bssid, uint8_t rssi)
++{
++    int i, spare = -1, weakest = 0;
++
++    for (i = 0; i < n; i++) {
++        if (f[i].length && !memcmp(f[i].bssid, bssid, 6))
++            return i;
++        if (!f[i].length && spare < 0)
++            spare = i;
++        if (f[i].rssi < f[weakest].rssi)
++            weakest = i;
++    }
++    if (spare >= 0)
++        return spare;
++    return f[weakest].rssi < rssi ? weakest : -1;
++}
++
++struct ieee80211_mesh {
++    uint8_t ready;          /* joined by password, so the driver can move on its own */
++    uint8_t features;       /* MESH_AP_* of the current access point */
++    uint8_t hold;           /* a move is under way: 1 leaving, 2 joining the next one */
++    uint8_t hold_ticks;
++    uint8_t steer;          /* a request of the router is being worked on */
++    uint8_t restricted;     /* scan only channels[] */
++    uint8_t awdl_defers;
++    uint8_t asked;          /* neighbour report asked for on this link */
++    uint8_t token;
++    uint8_t channels[32];   /* bit map of the scan */
++    uint8_t neighbours;
++    uint8_t neighbour_channels[32];
++    uint8_t old_bssid[6], new_bssid[6];
++    uint8_t cur_rssi;       /* smoothed, from frames of the current access point only */
++    uint8_t old_rssi, new_rssi;
++    uint8_t old_channel, new_channel;
++    uint8_t reason;         /* 1 weak signal, 2 router's request */
++    uint8_t resp_status;
++    uint8_t resp_target[6];
++    struct mesh_btm_req req;
++    uint64_t up_ms;         /* first frame of this link */
++    uint64_t last_scan_ms;
++    uint64_t last_move_ms;
++    uint64_t move_ms;
++    uint32_t scans, moves, failed, steers, steers_followed, held;
++    uint32_t last_took_ms;
++    uint32_t changed;       /* raised with every change worth publishing */
++    struct mesh_frame frames[MESH_MAX_FRAMES];
++};
++
++#endif
+diff --git a/itl80211/openbsd/net80211/ieee80211_node.c b/itl80211/openbsd/net80211/ieee80211_node.c
+index 443d203..d6cf67e 100644
+--- a/itl80211/openbsd/net80211/ieee80211_node.c
++++ b/itl80211/openbsd/net80211/ieee80211_node.c
+@@ -68,6 +68,9 @@
+ 
+ #include <net80211/ieee80211_var.h>
+ #include <net80211/ieee80211_priv.h>
++#ifdef AIRPORT_WCL
++#include <net80211/ieee80211_mesh.h>
++#endif
+ 
+ struct ieee80211_node *ieee80211_node_alloc(struct ieee80211com *);
+ void ieee80211_node_free(struct ieee80211com *, struct ieee80211_node *);
+@@ -1095,6 +1098,9 @@ ieee80211_match_bss(struct ieee80211com *ic, struct ieee80211_node *ni,
+          memcmp(ni->ni_essid, ic->ic_des_essid, ic->ic_des_esslen) != 0))
+         fail |= IEEE80211_NODE_ASSOCFAIL_ESSID;
+     if ((ic->ic_flags & IEEE80211_F_DESBSSID) &&
++#ifdef AIRPORT_WCL
++        !(bgscan && ic->ic_mesh != NULL && ic->ic_mesh->ready) &&
++#endif
+         !IEEE80211_ADDR_EQ(ic->ic_des_bssid, ni->ni_bssid))
+         fail |= IEEE80211_NODE_ASSOCFAIL_BSSID;
+     
+@@ -1225,6 +1231,11 @@ ieee80211_node_switch_bss(struct ieee80211com *ic, struct ieee80211_node *ni)
+     }
+     
+     curbs = ieee80211_find_node(ic, sba->cur_macaddr);
++#ifdef AIRPORT_WCL
++    /* A fading access point is often the one a scan no longer hears. */
++    if (curbs == NULL && ic->ic_mesh != NULL && ic->ic_mesh->hold)
++        curbs = ni;
++#endif
+     if (curbs == NULL) {
+         free(sba);
+         ic->ic_flags &= ~IEEE80211_F_BGSCAN;
+@@ -1239,7 +1250,12 @@ ieee80211_node_switch_bss(struct ieee80211com *ic, struct ieee80211_node *ni)
+         XYLog("to %s chan %d\n", ether_sprintf(selbs->ni_macaddr),
+               ieee80211_chan2ieee(ic, selbs->ni_chan));
+     }
+-    ieee80211_node_newstate(curbs, IEEE80211_STA_CACHE);
++    if (curbs != ni)
++        ieee80211_node_newstate(curbs, IEEE80211_STA_CACHE);
++#ifdef AIRPORT_WCL
++    if (ic->ic_mesh != NULL && ic->ic_mesh->hold)
++        ic->ic_mesh->hold = 2;
++#endif
+     IEEE80211_ADDR_COPY(ic->ic_roam_target, selbs->ni_macaddr);
+     ic->ic_roam_starts++;
+     ieee80211_node_join_bss(ic, selbs); /* frees arg and ic->ic_bss */
+@@ -1524,6 +1540,14 @@ ieee80211_end_scan(struct _ifnet *ifp)
+             ieee80211_create_ibss(ic, ic->ic_ibss_chan);
+             return;
+         }
++#endif
++#ifdef AIRPORT_WCL
++        /* Nothing heard at all: without this a scan while joined stayed "running" and macOS's scans were refused. */
++        if (bgscan && ic->ic_mesh != NULL) {
++            ic->ic_flags &= ~(IEEE80211_F_BGSCAN | IEEE80211_F_DISABLE_BG_AUTO_CONNECT);
++            if (roamscan)
++                (void)ieee80211_mesh_choose(ic, NULL);
++        }
+ #endif
+         if (ic->ic_state != IEEE80211_S_RUN) {
+             /*
+@@ -1563,6 +1587,16 @@ ieee80211_end_scan(struct _ifnet *ifp)
+             return;
+         }
+         
++#ifdef AIRPORT_WCL
++        const bool mesh = ic->ic_mesh != NULL && ic->ic_mesh->ready;
++        if (mesh) {
++            selbs = ieee80211_mesh_choose(ic, curbs);
++            if (selbs == NULL) {        /* stay */
++                selbs = curbs = ic->ic_bss;
++            } else if (curbs == NULL)
++                curbs = ic->ic_bss;
++        }
++#endif
+         /* AP disappeared? Should not happen. */
+         if (selbs == NULL || curbs == NULL) {
+             ic->ic_flags &= ~IEEE80211_F_BGSCAN;
+@@ -1632,6 +1666,10 @@ ieee80211_end_scan(struct _ifnet *ifp)
+         ic->ic_bss->ni_unref_arg = arg;
+         ic->ic_bss->ni_unref_arg_size = sizeof(*arg);
+         ic->ic_bss->ni_unref_cb = ieee80211_node_switch_bss;
++#ifdef AIRPORT_WCL
++        if (mesh)
++            ieee80211_mesh_commit(ic, selbs);
++#endif
+         /* F_BGSCAN flag gets cleared in ieee80211_node_join_bss(). */
+         return;
+     } else if (selbs == NULL)
+diff --git a/itl80211/openbsd/net80211/ieee80211_output.c b/itl80211/openbsd/net80211/ieee80211_output.c
+index f40fa73..77a39ca 100644
+--- a/itl80211/openbsd/net80211/ieee80211_output.c
++++ b/itl80211/openbsd/net80211/ieee80211_output.c
+@@ -73,6 +73,9 @@
+ 
+ #include <net80211/ieee80211_var.h>
+ #include <net80211/ieee80211_priv.h>
++#ifdef AIRPORT_WCL
++#include <net80211/ieee80211_mesh.h>
++#endif
+ #include <crypto/sha1.h>
+ #include <crypto/hmac.h>
+ #include <crypto/sha2.h>
+@@ -1768,6 +1771,9 @@ ieee80211_get_assoc_req(struct ieee80211com *ic, struct ieee80211_node *ni,
+         (vht_on ? sizeof(struct ieee80211_ie_vhtcap) + 2 : 0) +
+         ((ic->ic_flags & IEEE80211_F_HEON) ? (sizeof(struct ieee80211_he_cap_elem) + 2 + 1 + sizeof(struct ieee80211_he_mcs_nss_supp) + IEEE80211_HE_PPE_THRES_MAX_LEN) : 0)
+         + 9
++#ifdef AIRPORT_WCL
++        + (ic->ic_mesh != NULL ? 7 + 5 : 0)
++#endif
+ 	);
+ 	if (m == NULL)
+ 		return NULL;
+@@ -1781,6 +1787,12 @@ ieee80211_get_assoc_req(struct ieee80211com *ic, struct ieee80211_node *ni,
+ 		capinfo |= IEEE80211_CAPINFO_SHORT_PREAMBLE;
+ 	if (ic->ic_caps & IEEE80211_C_SHSLOT)
+ 		capinfo |= IEEE80211_CAPINFO_SHORT_SLOTTIME;
++#ifdef AIRPORT_WCL
++	/* Only what this access point offers itself is announced, so any other gets the request it always got. */
++	const u_int8_t mesh = ieee80211_mesh_features(ic, ni->ni_bssid);
++	if (mesh & MESH_AP_11K)
++		capinfo |= IEEE80211_CAPINFO_RADIO_MEASUREMENT;
++#endif
+ 	LE_WRITE_2(frm, capinfo); frm += 2;
+ 	LE_WRITE_2(frm, ic->ic_lintval); frm += 2;
+ 	if (type == IEEE80211_FC0_SUBTYPE_REASSOC_REQ) {
+@@ -1822,10 +1834,24 @@ ieee80211_get_assoc_req(struct ieee80211com *ic, struct ieee80211_node *ni,
+ #endif
+ 		frm = ieee80211_add_wpa(frm, ic, ni);
+ 	}
++#ifdef AIRPORT_WCL
++	if (mesh & MESH_AP_11K) {	/* RM Enabled Capabilities: neighbour report */
++		static const u_int8_t rm[7] = { IEEE80211_ELEMID_RM, 5, 0x02, 0, 0, 0, 0 };
++		memcpy(frm, rm, sizeof(rm));
++		frm += sizeof(rm);
++	}
++#endif
+ 	if (ic->ic_flags & IEEE80211_F_HTON) {
+ 		frm = ieee80211_add_htcaps(frm, ic);
+ 		frm = ieee80211_add_wme_info(frm, ic);
+ 	}
++#ifdef AIRPORT_WCL
++	if (mesh & MESH_AP_11V) {	/* Extended Capabilities: BSS transition */
++		static const u_int8_t ext[5] = { 127, 3, 0, 0, 0x08 };
++		memcpy(frm, ext, sizeof(ext));
++		frm += sizeof(ext);
++	}
++#endif
+     
+     if (vht_on)
+         frm = ieee80211_add_vhtcaps(frm, ic);
+@@ -2189,6 +2215,30 @@ ieee80211_get_action(struct ieee80211com *ic, struct ieee80211_node *ni,
+ 			break;
+ 		}
+ 		break;
++#ifdef AIRPORT_WCL
++	case IEEE80211_CATEG_RADIO_MSRMNT:	/* neighbour report request: [1] token */
++	case IEEE80211_CATEG_WNM:		/* transition response: token, status, delay, target */
++		if (ic->ic_mesh != NULL) {
++			struct ieee80211_mesh *mesh = ic->ic_mesh;
++			u_int8_t body[11] = { categ, action, (u_int8_t)arg };
++			size_t length = 3;
++			if (categ == IEEE80211_CATEG_WNM) {
++				body[3] = mesh->resp_status;
++				length = 5;
++				if (mesh->resp_status == 0) {
++					memcpy(body + 5, mesh->resp_target, IEEE80211_ADDR_LEN);
++					length = 11;
++				}
++			}
++			m = ieee80211_getmgmt(MBUF_DONTWAIT, MT_DATA, (u_int)length);
++			if (m != NULL) {
++				memcpy(mtod(m, u_int8_t *), body, length);
++				mbuf_pkthdr_setlen(m, length);
++				mbuf_setlen(m, length);
++			}
++		}
++		break;
++#endif
+ 	}
+ 	return m;
+ }
+diff --git a/itl80211/openbsd/net80211/ieee80211_proto.c b/itl80211/openbsd/net80211/ieee80211_proto.c
+index 78f42c8..e2772f3 100644
+--- a/itl80211/openbsd/net80211/ieee80211_proto.c
++++ b/itl80211/openbsd/net80211/ieee80211_proto.c
+@@ -1717,8 +1717,21 @@ ieee80211_newstate(struct ieee80211com *ic, enum ieee80211_state nstate,
+ 		    ieee80211_state_name[ostate], ieee80211_state_name[nstate]);
+ 	ic->ic_state = nstate;			/* state transition */
+ 	ni = ic->ic_bss;			/* NB: no reference held */
++#ifdef AIRPORT_WCL
++	/* Moving to another access point of the same network: macOS keeps the link, new data waits in the queue. */
++	if (ieee80211_mesh_holds(ic, nstate)) {
++		if (ostate == IEEE80211_S_RUN && nstate == IEEE80211_S_AUTH)
++			mq_purge(&ic->ic_mgtq);
++		if (nstate != IEEE80211_S_RUN)
++			ic->ic_xflags |= IEEE80211_F_TX_MGMT_ONLY;
++		else
++			ic->ic_xflags &= ~IEEE80211_F_TX_MGMT_ONLY;
++	} else
++#endif
++	{
+ 	ieee80211_set_link_state(ic, LINK_STATE_DOWN);
+ 	ic->ic_xflags &= ~IEEE80211_F_TX_MGMT_ONLY;
++	}
+ 	switch (nstate) {
+ 	case IEEE80211_S_INIT:
+ 		/*
+@@ -2022,6 +2035,7 @@ ieee80211_set_link_state(struct ieee80211com *ic, int nstate)
+         (ic->ic_flags & IEEE80211_F_RSNON) &&
+         nstate == LINK_STATE_UP && ic->ic_state != IEEE80211_S_RUN)
+         return;
++    ieee80211_mesh_link(ic, nstate == LINK_STATE_UP);
+ #endif
+     
+ 	switch (ic->ic_opmode) {
+diff --git a/itl80211/openbsd/net80211/ieee80211_var.h b/itl80211/openbsd/net80211/ieee80211_var.h
+index e3df70b..a59c3fc 100644
+--- a/itl80211/openbsd/net80211/ieee80211_var.h
++++ b/itl80211/openbsd/net80211/ieee80211_var.h
+@@ -464,6 +464,10 @@ struct ieee80211com {
+     uint32_t ic_wcl_scan_away_time_ms;
+     uint64_t ic_wcl_tx_packets[4];
+     uint64_t ic_wcl_rx_packets[4];
++    bool ic_wcl_roam_lock;              // -itlxmesh: macOS's roam lock is on (Apple's driver: firmware roam_off)
++    uint32_t ic_wcl_roam_lock_held;     // own roam scans not started while it was on
++    struct ieee80211_mesh *ic_mesh;     // -itlxmesh: moving between the routers of one network; NULL = off
++    const uint64_t *ic_mesh_awdl_us;    // when AWDL last carried data, uptime in microseconds; 0 = never
+ #else
+     bool ic_native_scan_active;
+ #endif
+@@ -728,6 +732,9 @@ struct ieee80211_ess {
+ #define IEEE80211_EVT_DRIVER_READY 6
+ #define IEEE80211_EVT_DRIVER_STOPPED 7
+ #define IEEE80211_EVT_DRIVER_RESET_BEGIN 8
++#define IEEE80211_EVT_MESH_START 10    /* leaving for another access point */
++#define IEEE80211_EVT_MESH_DONE 11     /* joined it, the link never went down for macOS */
++#define IEEE80211_EVT_MESH_FAIL 12     /* the move failed, a normal disconnect follows */
+ struct ieee80211_beacon_event {
+     const struct ieee80211_node *node;
+     const uint8_t *ies;
+@@ -774,6 +781,20 @@ int	ieee80211_media_change(struct _ifnet *);
+ void	ieee80211_media_status(struct _ifnet *, struct ifmediareq *);
+ int	ieee80211_ioctl(struct _ifnet *, u_long, caddr_t);
+ int	ieee80211_get_rate(struct ieee80211com *);
++#ifdef AIRPORT_WCL
++struct ieee80211_mesh;
++void	ieee80211_mesh_reset(struct ieee80211com *);
++void	ieee80211_mesh_ready(struct ieee80211com *);
++void	ieee80211_mesh_note(struct ieee80211com *, const struct ieee80211_node *, const u_int8_t *, size_t, int);
++void	ieee80211_mesh_action(struct ieee80211com *, const u_int8_t *, size_t);
++int	ieee80211_mesh_holds(struct ieee80211com *, enum ieee80211_state);
++void	ieee80211_mesh_link(struct ieee80211com *, int);
++void	ieee80211_mesh_tick(struct ieee80211com *);
++struct ieee80211_node *ieee80211_mesh_choose(struct ieee80211com *, const struct ieee80211_node *);
++void	ieee80211_mesh_commit(struct ieee80211com *, const struct ieee80211_node *);
++int	ieee80211_mesh_signal(struct ieee80211com *, const struct ieee80211_frame *, int);
++u_int8_t ieee80211_mesh_features(struct ieee80211com *, const u_int8_t *);
++#endif
+ void	ieee80211_watchdog(struct _ifnet *);
+ int	ieee80211_fix_rate(struct ieee80211com *, struct ieee80211_node *, int);
+ uint64_t	ieee80211_rate2media(struct ieee80211com *, int,
+diff --git a/itlwm/hal_iwx/ItlIwx.cpp b/itlwm/hal_iwx/ItlIwx.cpp
+index 2e8a6b4..1ca4460 100644
+--- a/itlwm/hal_iwx/ItlIwx.cpp
++++ b/itlwm/hal_iwx/ItlIwx.cpp
+@@ -110,6 +110,9 @@
+ #include "../../ForbiddenItlwm/WCL/WCL.hpp"
+ #endif
+ #include "ItlIwx.hpp"
++#ifdef AIRPORT_WCL
++#include <net80211/ieee80211_mesh.h>
++#endif
+ // The tested set, on by default from 0.7.0-alpha.2 (AWDLBuildGuard.cpp).
+ extern bool itlAWDLFlag(const char *name);
+ extern bool itlAWDLDefaults();
+@@ -750,6 +753,44 @@ extern volatile uint32_t itlAWDLLlwActive;
+ // Opt-in low-latency flags for active llw0 (Continuity Camera) streams (-itlawdlrtgate, -itlawdlrtnoch6; both off by
+ // default). Refreshed for 5 s while llw0 RX/TX frames move so idle awdl0 / AirDrop traffic is untouched.
+ static bool awdlCoexRtGate, awdlCoexRtNoCh6;
++// xps-cont1, -itlxllw7 (off by default): every unicast frame from llw0 goes out singly as QoS data on TID 7 and takes
++// no agreement of its own, the way the TRICKSTER-AC7 fork sends them. On that fork's AX210 this alone turned wireless
++// Sidecar from a black screen into video. Without the flag llw0's frames go upstream's way (AWDLTidFlows.hpp).
++// -itlxrtch6 (off by default): the listener also leaves out its channel 6 visits while macOS has a real-time session
++// registered. Universal Control runs on awdl0 alone, so llw0 traffic never says so (-itlawdlrtnoch6 looks at that).
++static bool awdlXLlw7, awdlXRtCh6;
++static uint16_t awdlXLlw7Seq;
++static uint32_t awdlXLlw7Sent, awdlXLlw7Errors, awdlXLlw7NoBuffer, awdlXRtCh6Ticks;
++// A unicast frame from llw0 that is still plain, with -itlxllw7.
++static inline bool awdlXLlwFrame(mbuf_t m)
++{
++    if (!awdlXLlw7 || !m || mbuf_next(m) || mbuf_len(m) < 24 + 8)
++        return false;
++    const uint8_t *const b = static_cast<const uint8_t *>(mbuf_data(m));
++    return b[0] == 0x08 && !(b[4] & 1) && ItlAWDL::hasOuterDataHeader(b + 24, mbuf_len(m) - 24);
++}
++// The frame as QoS data on TID 7 with its own sequence numbers; the plain one is freed. When no buffer is free the
++// plain one comes back and goes out as before.
++static mbuf_t awdlXLlw7Qos(mbuf_t plain)
++{
++    mbuf_t qos = nullptr;
++    if (mbuf_getpacket(MBUF_DONTWAIT, &qos) || !qos) {
++        ++awdlXLlw7NoBuffer;
++        return plain;
++    }
++    const size_t length = ItlAWDL::buildQosData(static_cast<const uint8_t *>(mbuf_data(plain)), mbuf_len(plain), 7,
++                                                awdlXLlw7Seq, static_cast<uint8_t *>(mbuf_data(qos)), mbuf_maxlen(qos));
++    if (!length) {
++        mbuf_freem(qos);
++        ++awdlXLlw7NoBuffer;
++        return plain;
++    }
++    mbuf_setlen(qos, length);
++    mbuf_pkthdr_setlen(qos, length);
++    awdlXLlw7Seq = (awdlXLlw7Seq + 1) & 0xfff;
++    mbuf_freem(plain);
++    return qos;
++}
+ static constexpr uint64_t kAwdlLlwLeaseUS = 5000000ULL;
+ static volatile uint64_t awdlCoexLlwUntilUS;
+ static uint32_t awdlCoexRtGateBypass, awdlCoexRtGateVo, awdlSchedCh6SuppressedRealtime;
+@@ -1412,7 +1453,17 @@ IOReturn ItlIwx::enable(IONetworkInterface *netif)
+     }
+     ifp->if_flags |= IFF_UP;
+     iwx_activate(&com, DVACT_RESUME);
+-    iwx_activate(&com, DVACT_WAKEUP);
++    if (iwx_activate(&com, DVACT_WAKEUP) != 0) {
++        if (!(ifp->if_flags & IFF_RUNNING)) {
++            ifp->if_flags &= ~IFF_UP;
++#ifdef AIRPORT_WCL
++            com.sc_ic.ic_wcl_mac_reconfig = false;
++            if (com.sc_ic.ic_event_handler)
++                com.sc_ic.ic_event_handler(&com.sc_ic, IEEE80211_EVT_DRIVER_STOPPED, NULL);
++#endif
++        }
++        return kIOReturnNotReady;
++    }
+     return kIOReturnSuccess;
+ }
+ 
+@@ -4151,8 +4202,12 @@ iwx_apm_config(struct iwx_softc *sc)
+                          sc->sc_cap_off + PCI_PCIE_LCSR);
+     /*
+      * Disable L0s and L1s in PCIE register because we don't support ASPM now.
++     * -itlwmaspm (off by default): leave L1 the way IOPCIFamily set it up, so the
++     * link to the card can rest between packets. L0s stays off in either case.
+      */
+-    lctl &= ~(PCI_PCIE_LCSR_ASPM_L0S | PCI_PCIE_LCSR_ASPM_L1);
++    uint32_t keepL1Arg = 0;
++    const bool keepL1 = PE_parse_boot_argn("-itlwmaspm", &keepL1Arg, sizeof(keepL1Arg));
++    lctl &= ~(PCI_PCIE_LCSR_ASPM_L0S | (keepL1 ? 0 : PCI_PCIE_LCSR_ASPM_L1));
+     pci_conf_write(sc->sc_pct, sc->sc_pcitag, sc->sc_cap_off + PCI_PCIE_LCSR, lctl);
+     lctl = pci_conf_read(sc->sc_pct, sc->sc_pcitag, sc->sc_cap_off + PCI_PCIE_LCSR);
+     
+@@ -4163,6 +4218,13 @@ iwx_apm_config(struct iwx_softc *sc)
+              DEVNAME(sc),
+              (lctl & PCI_PCIE_LCSR_ASPM_L1) ? "En" : "Dis",
+              sc->sc_ltr_enabled ? "En" : "Dis"));
++    if (keepL1) {
++        // ItlwmLinkPower: the card's link control register as it is now in use (bit 1 = L1 on, bit 8 = clock may stop).
++        char link[48];
++        snprintf(link, sizeof(link), "L1 %s, control %04x, LTR %s", (lctl & PCI_PCIE_LCSR_ASPM_L1) ? "on" : "off",
++                 unsigned(lctl & 0xffff), sc->sc_ltr_enabled ? "on" : "off");
++        IORegistryEntry::getRegistryRoot()->setProperty("ItlwmLinkPower", link);
++    }
+ }
+ 
+ /*
+@@ -7080,7 +7142,12 @@ iwx_rx_hwdecrypt(struct iwx_softc *sc, mbuf_t m, uint32_t rx_pkt_status,
+         rxi->rxi_flags |= IEEE80211_RXI_HWDEC;
+     }
+ out:
+-    if (ret)
++    // The frame is dropped either way. It counts as an input error of this link only when it was ours to
++    // decrypt: sent to this station, or a group frame from its own access point. With the AWDL listener
++    // open, the radio also hands up other networks' frames on the channel, and those are not our errors.
++    if (ret && (IEEE80211_ADDR_EQ(wh->i_addr1, ic->ic_myaddr) ||
++                (IEEE80211_IS_MULTICAST(wh->i_addr1) && ic->ic_bss &&
++                 IEEE80211_ADDR_EQ(wh->i_addr2, ic->ic_bss->ni_bssid))))
+         ifp->netStat->inputErrors++;
+     ieee80211_release_node(ic, ni);
+     return ret;
+@@ -7619,6 +7686,10 @@ static bool awdlCoexWant = true;
+ static uint64_t awdlUnassocIdleSinceUS;
+ static constexpr uint64_t kAwdlUnassocIdleSettleUS = 500000ULL;
+ static constexpr uint64_t kAwdlUnassocDataScanHoldUS = 3000000ULL;
++// After a firmware start (power on, wake) or a lost network, macOS's join scans come first for this long.
++static constexpr uint64_t kAwdlUnassocJoinFirstUS = 30000000ULL;
++static uint64_t awdlUnassocNoLinkUS;   // when this start began without a network; 0 = joined or not started
++static int awdlUnassocNoLinkGen = -1;
+ static inline bool awdlCoexStateReady(const struct ieee80211com *ic)
+ {
+     return ic->ic_state == IEEE80211_S_RUN || (awdlUnassoc && ic->ic_state == IEEE80211_S_SCAN);
+@@ -8590,7 +8661,7 @@ static uint32_t awdlTlcRateCode(uint32_t rate)
+ }
+ static ItlAWDL::StallTimeline awdlTimeline;
+ static uint64_t awdlTimelineNextUS;
+-static char awdlTimelineText[12288];   // 40 lines of up to ~280 characters
++static char awdlTimelineText[16384];   // 40 lines of up to ~300 characters
+ static constexpr unsigned kAwdlTimelineLive = 20;
+ 
+ static void awdlTimelineFormat(const ItlAWDL::StallTimeline::Entry *const *entries, unsigned count)
+@@ -8602,13 +8673,14 @@ static void awdlTimelineFormat(const ItlAWDL::StallTimeline::Entry *const *entri
+         const T::Entry &e = *entries[i];
+         awdlAppendFmt(awdlTimelineText, sizeof(awdlTimelineText), used,
+                       "%s%u: tx %u ok %u f %u rx %u rr %u ba %u aw %u ska %u ses %u del %u n %u n80 %u air %u ack %u full %u"
+-                      " sy %u syp %u ka %u a149 %u a6 %u r80 %u tlc %u | st %u q %u aq %u pl %u v %u p %u tw %u tr %u",
++                      " sy %u syp %u ka %u a149 %u a6 %u r80 %u tlc %u rs %u rf %u | st %u q %u aq %u pl %u v %u p %u tw %u tr %u",
+                       i ? "; " : "", e.second, e.delta[T::kTx], e.delta[T::kTxOk], e.delta[T::kTxFail],
+                       e.delta[T::kRx], e.delta[T::kRxRetry], e.delta[T::kBaTx], e.delta[T::kAway],
+                       e.delta[T::kAskAway], e.delta[T::kSessions], e.delta[T::kDelba], e.delta[T::kBaNotif],
+                       e.delta[T::kBaNotif80], e.delta[T::kAir], e.delta[T::kAcked], e.delta[T::kFullDefer],
+                       e.delta[T::kSync], e.delta[T::kSyncPresent], e.delta[T::kKeepalive], e.delta[T::kAf149],
+-                      e.delta[T::kAf6], e.delta[T::kRx80], e.delta[T::kTlcUpdates],
++                      e.delta[T::kAf6], e.delta[T::kRx80], e.delta[T::kTlcUpdates], e.delta[T::kRespOk],
++                      e.delta[T::kRespFail],
+                       e.state[T::kBaTxState], e.state[T::kQueued], e.state[T::kAggQueued], e.state[T::kPlanSlots], e.state[T::kPlanVersion], e.state[T::kPeer],
+                       e.state[T::kSentWidth], e.state[T::kSentRate]);
+     }
+@@ -8629,6 +8701,7 @@ static void awdlTimelineSample(struct iwx_softc *sc)
+         awdlCoexBaDelbas + awdlCoexBaTxDelbas, awdlCoexBaTxNotifs, awdlCoexBaTxVht80TwoStreamNotifs,
+         awdlCoexBaTxSentAir, awdlCoexBaTxAcked, awdlCoexBaTxPausedFullDeferrals, awdlSync149Sent,
+         awdlSync149Present, awdlKeepaliveSends, awdlCoexTxOK, awdlCh6TxOK, awdlCoexRxWide80, awdlTlcUpdates,
++        awdlCoexBaTxRespOK, awdlCoexBaTxRespFailed,
+     };
+     unsigned planSlots = 0;
+     const uint32_t version = itlAWDLPlanVersion;
+@@ -9068,6 +9141,11 @@ static void awdlCoexPublish()
+             root->setProperty("ITLAWDLCoexLowLatency", awdlCoexLowLatency);
+             root->setProperty("ITLAWDLCoexLowLatencyResult", awdlCoexLowLatencyResult, 32);
+             root->setProperty("ITLAWDLCoexRtGate", awdlCoexRtGate);
++            root->setProperty("ItlwmXLlw7", awdlXLlw7);
++            root->setProperty("ItlwmXLlw7Sent", awdlXLlw7Sent, 32);
++            root->setProperty("ItlwmXLlw7Errors", awdlXLlw7Errors + awdlXLlw7NoBuffer, 32);
++            root->setProperty("ItlwmXRtCh6", awdlXRtCh6);
++            root->setProperty("ItlwmXRtCh6Ticks", awdlXRtCh6Ticks, 32);
+             {
+                 // now: sessions open; last: service number (AWDLRealTime.hpp), start or end, the peer's last two bytes
+                 char rt[176];
+@@ -10562,8 +10640,19 @@ awdlCoexTxTask(void *arg)
+         awdlDiagWifiChannel = joined ? ieee80211_chan2ieee(ic, bss->ni_chan) : 0;
+         awdlDiagWifiWidth = joined ? awdlChwMHz(bss->ni_chw) : 0;
+     }
++    if (!running || ic->ic_state == IEEE80211_S_RUN) {
++        awdlUnassocNoLinkUS = 0;
++    } else if (!awdlUnassocNoLinkUS || awdlUnassocNoLinkGen != sc->sc_generation) {
++        awdlUnassocNoLinkUS = awdlUptimeUS();
++        awdlUnassocNoLinkGen = sc->sc_generation;
++    }
++#ifdef AIRPORT_WCL
++    // -itlxmesh: a scan or a move of its own waits while AirDrop and the like carry data.
++    ic->ic_mesh_awdl_us = &awdlCoexLastDataUS;
++#endif
+     ic->ic_awdl_data_busy = running && !awdlStopping && awdlUnassoc && awdlCoexAdded &&
+         ic->ic_state == IEEE80211_S_SCAN && !awdlCoexMovePending &&
++        awdlUnassocNoLinkUS && awdlUptimeUS() - awdlUnassocNoLinkUS >= kAwdlUnassocJoinFirstUS &&
+         ((awdlPeer.added && awdlPeer.txBulk.bulk) ||
+          (awdlCoexLastDataUS && awdlUptimeUS() - awdlCoexLastDataUS < kAwdlUnassocDataScanHoldUS));
+     if (awdlSchedSp && !awdlSchedSpOff && running && !awdlStopping && awdlCoexAdded &&
+@@ -11207,7 +11296,7 @@ awdlCoexDataPump(struct iwx_softc *sc, unsigned budget)
+             ItlAWDL::PeerSlot *const to = own ? own : ItlAWDL::addedSlotFor(awdlPeers, 1, nextBytes + 4);
+             const bool fromLlw = ItlAWDL::hasOuterDataHeader(nextBytes + 24, mbuf_len(next) - 24);
+             const uint8_t tid = ItlAWDL::tidForClass(uint8_t(mbuf_get_traffic_class(next)), fromLlw);
+-            if (to && tid) {
++            if (to && tid && !(fromLlw && awdlXLlw7)) {
+                 if (fromLlw && to == &awdlPeers[0])
+                     awdlLlwToSlot0US = awdlUptimeUS();
+                 if (awdlFlowTake(sc, *to, tid, next))
+@@ -11216,7 +11305,7 @@ awdlCoexDataPump(struct iwx_softc *sc, unsigned budget)
+         }
+         // Once a further slot's peer has agreed, all its unicast data takes its aggregation queue, in order:
+         // while the queue is full (or earlier frames still wait) it waits here too.
+-        if (own && !mbuf_next(next) && nextBytes[0] == 0x08 && awdlPeerTxReady(*own, sc)) {
++        if (own && !mbuf_next(next) && nextBytes[0] == 0x08 && awdlPeerTxReady(*own, sc) && !awdlXLlwFrame(next)) {
+             const unsigned slotIndex = awdlPeerIndex(*own);
+             // Outside bulk a short exchange waits for the peer's window, as slot 0's does behind the send gate.
+             if (!awdlPeerHold[slotIndex].empty() || own->pause.paused ||
+@@ -11297,7 +11386,7 @@ awdlCoexDataPump(struct iwx_softc *sc, unsigned budget)
+             awdlRealTimePeer(awdlPeer.addr) || ItlAWDL::lowLatencyRecent(awdlLlwToSlot0US, awdlUptimeUS()),
+             awdlPlainShort};
+         const bool shortViaAgg = !aggregate && !earlyPayload && ItlAWDL::shortFrameUsesAgreement(shortFrame);
+-        if ((aggregate || earlyPayload || shortViaAgg) && !awdlPeer.pause.paused &&
++        if ((aggregate || earlyPayload || shortViaAgg) && !awdlPeer.pause.paused && !awdlXLlwFrame(next) &&
+             unicast && !mbuf_next(next) && nextBytes[0] == 0x08 &&
+             uint32_t(sc->txq[awdlPeer.txQueue].queued) < awdlCoexBaTxQueuedCap() &&
+             ItlAWDL::sameAddress(nextBytes + 4, awdlPeer.addr)) {
+@@ -11398,11 +11487,16 @@ awdlCoexDataPump(struct iwx_softc *sc, unsigned budget)
+         }
+         auto *node = ieee80211_ref_node(ic->ic_bss);
+         const bool rtVo = awdlCoexRtGate && awdlCoexLlwTrafficActive(awdlUptimeUS());
++        const bool x7 = awdlXLlwFrame(next);
++        if (x7)
++            next = awdlXLlw7Qos(next);   // nextBytes is not read again below
+         awdlCoexSending = true;
+         awdlCoexSendingData = true;
+-        const int err = iwx_tx(sc, next, node, rtVo ? EDCA_AC_VO : EDCA_AC_BE, awdlCoexQueue);
++        const int err = iwx_tx(sc, next, node, rtVo || x7 ? EDCA_AC_VO : EDCA_AC_BE, awdlCoexQueue);
+         awdlCoexSendingData = false;
+         awdlCoexSending = false;
++        if (x7)
++            ++(err ? awdlXLlw7Errors : awdlXLlw7Sent);
+         if (err) {
+             ieee80211_release_node(ic, node);
+             ++awdlCoexDataTxErrors;
+@@ -12497,12 +12591,17 @@ awdlCoexPeerSendSingle(struct iwx_softc *sc, mbuf_t next)
+ {
+     struct ieee80211com *ic = &sc->sc_ic;
+     const bool rtVo = awdlCoexRtGate && awdlCoexLlwTrafficActive(awdlUptimeUS());
++    const bool x7 = awdlXLlwFrame(next);
++    if (x7)
++        next = awdlXLlw7Qos(next);
+     auto *node = ieee80211_ref_node(ic->ic_bss);
+     awdlCoexSending = true;
+     awdlCoexSendingData = true;
+-    const int err = iwx_tx(sc, next, node, rtVo ? EDCA_AC_VO : EDCA_AC_BE, awdlCoexQueue);
++    const int err = iwx_tx(sc, next, node, rtVo || x7 ? EDCA_AC_VO : EDCA_AC_BE, awdlCoexQueue);
+     awdlCoexSendingData = false;
+     awdlCoexSending = false;
++    if (x7)
++        ++(err ? awdlXLlw7Errors : awdlXLlw7Sent);
+     if (err) {
+         ieee80211_release_node(ic, node);
+         ++awdlCoexDataTxErrors;
+@@ -12542,6 +12641,17 @@ awdlCoexPeerHoldDrain(struct iwx_softc *sc, unsigned &budget)
+                 if (!p.txBulk.bulk && awdlPeerGateClosed(p, awdlUptimeUS()))
+                     break;   // a short exchange waits for the peer's window, as slot 0's does
+                 m = awdlPeerHold[i].front();
++                if (awdlXLlwFrame(m)) {   // -itlxllw7: never on TID 0's agreement
++                    if (sc->txq[awdlCoexQueue].queued >= 64)
++                        return;
++                    (void)awdlPeerHold[i].pop(m);
++                    --budget;
++                    if (awdlCoexPeerSendSingle(sc, m))
++                        ++awdlPeerTxSingles;
++                    if (!awdlCoexAdded || awdlCoexGeneration != sc->sc_generation)
++                        return;
++                    continue;
++                }
+                 if (awdlCoexPeerSendAgg(sc, p, m)) {   // sent, and the original freed
+                     (void)awdlPeerHold[i].pop(m);
+                     --budget;
+@@ -14967,7 +15077,11 @@ iwx_rx_mpdu_mq(struct iwx_softc *sc, mbuf_t m, void *pktdata,
+         ic->ic_stats.is_rx_tooshort++;
+         if (len <= maxlen - desc_size)
+             itlRxDiagNote(2, ic, (const uint8_t *)pktdata + desc_size, len, rxDescAx, rxDescMask, rxDescChan, rxDescRate);
+-        IC2IFP(ic)->netStat->inputErrors++;
++        // A whole control frame (an acknowledgement, say) that the open AWDL listener let through is short by
++        // design and is dropped here as before; only a cut-off data or management frame is an input error.
++        if (len < sizeof(struct ieee80211_frame_ack) || len > maxlen - desc_size ||
++            (*((const uint8_t *)pktdata + desc_size) & IEEE80211_FC0_TYPE_MASK) != IEEE80211_FC0_TYPE_CTL)
++            IC2IFP(ic)->netStat->inputErrors++;
+         mbuf_freem(m);
+         return;
+     }
+@@ -18888,6 +19002,10 @@ iwx_umac_scan_fill_channels(struct iwx_softc *sc,
+                 ic->ic_wcl_scan_requested && ic->ic_wcl_scan_restricted,
+                 ieee80211_chan2ieee(ic, c)))
+             continue;
++        // -itlxmesh: only where the network's other access points are.
++        if (bgscan && !ic->ic_wcl_scan_requested && ic->ic_mesh && ic->ic_mesh->restricted &&
++            isclr(ic->ic_mesh->channels, ieee80211_chan2ieee(ic, c)))
++            continue;
+ #else
+         if (nativeScan.pending && !ItlNativeScan::selected(nativeScan.request,
+                 ieee80211_chan2ieee(ic, c)))
+@@ -23812,7 +23930,10 @@ awdlSchedFollowPlan(struct iwx_softc *sc, uint64_t nowUS)
+             || sc->sc_ic.ic_wcl_scan_requested
+ #endif
+             ;
+-        const bool rtNoCh6 = awdlCoexRtNoCh6 && !scanActive && awdlCoexLlwTrafficActive(nowUS);
++        const bool xRtCh6 = awdlXRtCh6 && !scanActive && !awdlNoRealTime && awdlRealTimePeers.count() > 0;
++        if (xRtCh6)
++            ++awdlXRtCh6Ticks;
++        const bool rtNoCh6 = (awdlCoexRtNoCh6 && !scanActive && awdlCoexLlwTrafficActive(nowUS)) || xRtCh6;
+         if (usable && awdlSchedExtend && !shared) {
+             const uint32_t rx = awdlCoexAwdlData, tx = awdlCoexDataTx;
+             if (rx != awdlSchedExtLastRx || tx != awdlSchedExtLastTx || rtNoCh6) {
+@@ -27267,6 +27388,7 @@ iwx_stop(struct _ifnet *ifp)
+     ic->ic_wcl_scan_requested = false;
+     ic->ic_wcl_scan_active = false;
+     ic->ic_wcl_scan_ssid_length = 0;
++    ic->ic_wcl_roam_lock = false;   // -itlxmesh: a restarted radio starts free, as reloaded firmware would
+     if (ic->ic_event_handler)
+         ic->ic_event_handler(ic, IEEE80211_EVT_DRIVER_STOPPED, NULL);
+ #endif
+@@ -28037,6 +28159,31 @@ iwx_rx_pkt(struct iwx_softc *sc, struct iwx_rx_data *data, struct mbuf_list *ml)
+                 break;
+             }
+                 
++            case IWX_BT_PROFILE_NOTIFICATION: {
++                // How busy Bluetooth is, by the firmware (Linux: iwl_bt_coex_prof_old_notif, ninth word:
++                // 0 off, 1 no connection, 2 low, 3 high, 4 very high). Only recorded, as ItlwmBtActivity.
++                static uint32_t btGrade, btNotifs, btSeconds[5];
++                static uint64_t btSinceUS;
++                if (iwx_rx_packet_payload_len(pkt) < 9 * sizeof(uint32_t))
++                    break;
++                const uint32_t raw = le32toh(((const uint32_t *)pkt->data)[8]);
++                const uint32_t grade = raw > 4 ? 4 : raw;
++                const uint64_t nowUS = awdlUptimeUS();
++                if (btSinceUS)
++                    btSeconds[btGrade] += (uint32_t)((nowUS - btSinceUS) / 1000000);
++                const bool changed = !btNotifs || grade != btGrade;
++                btNotifs++;
++                btGrade = grade;
++                btSinceUS = nowUS;
++                if (changed) {
++                    char text[128];
++                    snprintf(text, sizeof(text), "now %u; reports %u; seconds off %u idle %u low %u high %u very high %u",
++                             grade, btNotifs, btSeconds[0], btSeconds[1], btSeconds[2], btSeconds[3], btSeconds[4]);
++                    IORegistryEntry::getRegistryRoot()->setProperty("ItlwmBtActivity", text);
++                }
++                break;
++            }
++
+             case IWX_DTS_MEASUREMENT_NOTIFICATION:
+             case IWX_WIDE_ID(IWX_PHY_OPS_GROUP,
+                              IWX_DTS_MEASUREMENT_NOTIF_WIDE):
+@@ -30445,10 +30592,12 @@ iwx_attach(struct iwx_softc *sc, struct pci_attach_args *pa)
+         awdlNoRealTime = PE_parse_boot_argn("-itlawdlnortprio", &dummy, sizeof(dummy));
+         awdlCoexRtGate = PE_parse_boot_argn("-itlawdlrtgate", &dummy, sizeof(dummy));
+         awdlCoexRtNoCh6 = PE_parse_boot_argn("-itlawdlrtnoch6", &dummy, sizeof(dummy));
++        awdlXLlw7 = PE_parse_boot_argn("-itlxllw7", &dummy, sizeof(dummy));
++        awdlXRtCh6 = PE_parse_boot_argn("-itlxrtch6", &dummy, sizeof(dummy));
+         awdlSchedSp = itlResFlag("-itlschedsp", kItlResWork);
+         awdlSchedStatusPublish();   // ITLAWDLSchedStatus from the start, "off (...)" included
+         itlFwCrashRec = itlResFlag("-itlfwcrashrec", kItlResDiag);
+-        itlRxDiag = itlResFlag("-itlrxdiag", 0);
++        itlRxDiag = true;   // test build: always on (was -itlrxdiag), counters only
+         awdlAirtime = itlResFlag("-itlawdlairtime", kItlResDiag);
+         awdlAmsduRx = PE_parse_boot_argn("-itlawdlamsdurx", &dummy, sizeof(dummy));
+         awdlAmsduTx = PE_parse_boot_argn("-itlawdlamsdutx", &dummy, sizeof(dummy));
+@@ -30908,10 +31057,15 @@ iwx_activate(struct iwx_softc *sc, int act)
+             break;
+         case DVACT_WAKEUP:
+             /* Hardware should be up at this point. */
+-            if (iwx_set_hw_ready(sc))
+-                { itlFwNoteRestart(12); task_add(systq, &sc->init_task); }
++            if (iwx_set_hw_ready(sc) || iwx_prepare_card_hw(sc) == 0) {
++                itlFwNoteRestart(12);
++                task_add(systq, &sc->init_task);
++            } else {
++                err = ENXIO;
++                XYLog("%s: hardware not ready on wakeup\n", DEVNAME(sc));
++            }
+             break;
+     }
+     
+-    return 0;
++    return err;
+ }
+diff --git a/tests/awdl_stall_timeline.cpp b/tests/awdl_stall_timeline.cpp
+index b95acea..6bf3753 100644
+--- a/tests/awdl_stall_timeline.cpp
++++ b/tests/awdl_stall_timeline.cpp
+@@ -22,10 +22,13 @@ int main() {
+         c[T::kTxOk] = 0xfffffff0u;
+         assert(!step(t, 100, 0, 0) && t.filled == 0);
+         c[T::kTxOk] += 0x20;   // wraps
++        c[T::kRespOk] += 27;   // frames sent singly: no block-ack report covers them
++        c[T::kRespFail] += 2;
+         assert(!step(t, 101, 10, 20) && t.filled == 1);
+         const auto &e = t.newest(0);
+         assert(e.second == 101 && e.delta[T::kTx] == 10 && e.delta[T::kRx] == 20);
+         assert(e.delta[T::kTxOk] == 0x20 && e.delta[T::kSessions] == 2 && e.state[T::kQueued] == 5);
++        assert(e.delta[T::kRespOk] == 27 && e.delta[T::kRespFail] == 2 && e.delta[T::kAir] == 0);
+     }
+     {   // busy, then quiet: one capture kCaptureAfter seconds after the first quiet second
+         T t;
+diff --git a/tests/iwx_enable_wakeup.py b/tests/iwx_enable_wakeup.py
+new file mode 100644
+index 0000000..cf1c642
+--- /dev/null
++++ b/tests/iwx_enable_wakeup.py
+@@ -0,0 +1,33 @@
++"""Exercise ItlIwx::enable and ItlIwx::iwx_activate directly under ASan/UBSan."""
++from pathlib import Path
++import subprocess
++import tempfile
++
++root = Path(__file__).resolve().parents[1]
++cpp = (root / "itlwm/hal_iwx/ItlIwx.cpp").read_text()
++
++sigs = (
++    "IOReturn ItlIwx::enable(IONetworkInterface *netif)",
++    "int ItlIwx::\niwx_activate(struct iwx_softc *sc, int act)",
++)
++bodies = []
++for sig in sigs:
++    i = cpp.index(sig)
++    bodies.append(cpp[i:cpp.index("\n}", i) + 2])
++
++with tempfile.TemporaryDirectory(prefix="forbidden-iwx-wakeup-") as d:
++    path = Path(d)
++    (path / "iwx_enable_wakeup.inc").write_text("\n\n".join(bodies))
++    for label, extra in (("wcl", ["-DAIRPORT_WCL=1"]), ("non-wcl", [])):
++        prog = path / f"test-{label}"
++        subprocess.run(
++            [
++                "xcrun", "clang++", "-std=c++14", "-Wall", "-Wextra", "-Werror",
++                "-Wno-unused-parameter", "-fsanitize=address,undefined",
++                *extra, "-I", d,
++                str(root / "tests/iwx_enable_wakeup_host.cpp"),
++                "-o", str(prog),
++            ],
++            check=True,
++        )
++        subprocess.run([str(prog)], check=True, timeout=10)
+diff --git a/tests/iwx_enable_wakeup_host.cpp b/tests/iwx_enable_wakeup_host.cpp
+new file mode 100644
+index 0000000..7829bfd
+--- /dev/null
++++ b/tests/iwx_enable_wakeup_host.cpp
+@@ -0,0 +1,191 @@
++// Exercise ItlIwx::enable and ItlIwx::iwx_activate wakeup retry and rollback paths.
++#include <cassert>
++#include <cerrno>
++#include <cstddef>
++#include <cstdio>
++#include <deque>
++#include <vector>
++
++#define XYLog(...) (void)0
++#define DEVNAME(sc) "iwx0"
++
++using IOReturn = int;
++enum {
++    kIOReturnSuccess = 0,
++    kIOReturnNotReady = -536870184,
++    IFF_UP = 1,
++    IFF_RUNNING = 2,
++    DVACT_QUIESCE = 1,
++    DVACT_RESUME = 2,
++    DVACT_WAKEUP = 3,
++    IEEE80211_EVT_DRIVER_STOPPED = 7,
++};
++
++struct IONetworkInterface {};
++struct task { int id = 0; };
++struct taskq {};
++static taskq g_systq;
++static taskq *const systq = &g_systq;
++
++static std::vector<unsigned> g_restarts;
++static int g_tasks_added = 0;
++static void itlFwNoteRestart(unsigned site) { g_restarts.push_back(site); }
++static int task_add(taskq *tq, task *t) {
++    assert(tq == systq && t != nullptr);
++    ++g_tasks_added;
++    return 1;
++}
++
++struct _ifnet {
++    unsigned if_flags = 0;
++};
++
++struct ieee80211com {
++    struct {
++        _ifnet ac_if;
++    } ic_ac;
++    _ifnet &ic_if = ic_ac.ac_if;
++    bool ic_wcl_mac_reconfig = false;
++    void (*ic_event_handler)(ieee80211com *, int, void *) = nullptr;
++};
++
++struct iwx_softc {
++    ieee80211com sc_ic;
++    task init_task;
++};
++
++struct ItlIwx {
++    iwx_softc com;
++    std::deque<int> hw_ready_results;
++    std::deque<int> prepare_results;
++    std::deque<int> resume_results;
++    int hw_ready_calls = 0;
++    int prepare_calls = 0;
++    int resume_calls = 0;
++    int stop_calls = 0;
++
++    int iwx_set_hw_ready(iwx_softc *) {
++        ++hw_ready_calls;
++        if (hw_ready_results.empty()) return 0;
++        int v = hw_ready_results.front();
++        hw_ready_results.pop_front();
++        return v;
++    }
++    int iwx_prepare_card_hw(iwx_softc *) {
++        ++prepare_calls;
++        if (prepare_results.empty()) return ENXIO;
++        int v = prepare_results.front();
++        prepare_results.pop_front();
++        return v;
++    }
++    int iwx_resume(iwx_softc *) {
++        ++resume_calls;
++        if (resume_results.empty()) return 0;
++        int v = resume_results.front();
++        resume_results.pop_front();
++        return v;
++    }
++    void iwx_stop(_ifnet *ifp) {
++        ++stop_calls;
++        ifp->if_flags &= ~IFF_RUNNING;
++    }
++
++    IOReturn enable(IONetworkInterface *netif);
++    int iwx_activate(iwx_softc *sc, int act);
++};
++
++#include "iwx_enable_wakeup.inc"
++
++static int g_stopped_events = 0;
++static void on_event(ieee80211com *, int evt, void *) {
++    if (evt == IEEE80211_EVT_DRIVER_STOPPED)
++        ++g_stopped_events;
++}
++
++static void reset_globals() {
++    g_restarts.clear();
++    g_tasks_added = 0;
++    g_stopped_events = 0;
++}
++
++int main() {
++    // 1. Fast path: DVACT_WAKEUP iwx_set_hw_ready succeeds immediately; prepare not retried.
++    {
++        reset_globals();
++        ItlIwx dev;
++        dev.com.sc_ic.ic_event_handler = on_event;
++        dev.resume_results = {0};
++        dev.hw_ready_results = {1};
++        assert(dev.enable(nullptr) == kIOReturnSuccess);
++        assert((dev.com.sc_ic.ic_if.if_flags & IFF_UP) != 0);
++        assert(dev.resume_calls == 1 && dev.hw_ready_calls == 1 && dev.prepare_calls == 0);
++        assert(g_tasks_added == 1 && g_restarts.size() == 1 && g_restarts[0] == 12);
++        assert(g_stopped_events == 0);
++    }
++
++    // 2. Transient NIC_READY drop in DVACT_WAKEUP: iwx_set_hw_ready returns 0,
++    //    fallback iwx_prepare_card_hw succeeds and schedules init_task.
++    {
++        reset_globals();
++        ItlIwx dev;
++        dev.com.sc_ic.ic_event_handler = on_event;
++        dev.resume_results = {0};
++        dev.hw_ready_results = {0};
++        dev.prepare_results = {0};
++        assert(dev.enable(nullptr) == kIOReturnSuccess);
++        assert((dev.com.sc_ic.ic_if.if_flags & IFF_UP) != 0);
++        assert(dev.hw_ready_calls == 1 && dev.prepare_calls == 1);
++        assert(g_tasks_added == 1 && g_restarts.size() == 1 && g_restarts[0] == 12);
++        assert(g_stopped_events == 0);
++    }
++
++    // 3. Persistent wakeup failure: both iwx_set_hw_ready and iwx_prepare_card_hw fail.
++    //    enable() must roll back IFF_UP, return kIOReturnNotReady, notify WCL stopped,
++    //    and allow a subsequent enable() to succeed instead of wedging in "already activating".
++    {
++        reset_globals();
++        ItlIwx dev;
++        dev.com.sc_ic.ic_event_handler = on_event;
++        dev.com.sc_ic.ic_wcl_mac_reconfig = true;
++        dev.resume_results = {ENXIO, 0};
++        dev.hw_ready_results = {0, 1};
++        dev.prepare_results = {ENXIO};
++        assert(dev.enable(nullptr) == kIOReturnNotReady);
++        assert((dev.com.sc_ic.ic_if.if_flags & IFF_UP) == 0);
++        assert(g_tasks_added == 0 && g_restarts.empty());
++#ifdef AIRPORT_WCL
++        assert(!dev.com.sc_ic.ic_wcl_mac_reconfig);
++        assert(g_stopped_events == 1);
++#else
++        assert(g_stopped_events == 0);
++#endif
++        // Retry succeeds once hardware responds.
++        assert(dev.enable(nullptr) == kIOReturnSuccess);
++        assert((dev.com.sc_ic.ic_if.if_flags & IFF_UP) != 0);
++        assert(g_tasks_added == 1 && g_restarts.size() == 1);
++    }
++
++    // 4. DVACT_RESUME error propagates from iwx_activate().
++    {
++        reset_globals();
++        ItlIwx dev;
++        dev.resume_results = {ETIMEDOUT};
++        assert(dev.iwx_activate(&dev.com, DVACT_RESUME) == ETIMEDOUT);
++    }
++
++    // 5. DVACT_QUIESCE calls iwx_stop and returns 0.
++    {
++        reset_globals();
++        ItlIwx dev;
++        dev.com.sc_ic.ic_if.if_flags = IFF_UP | IFF_RUNNING;
++        assert(dev.iwx_activate(&dev.com, DVACT_QUIESCE) == 0);
++        assert(dev.stop_calls == 1 && (dev.com.sc_ic.ic_if.if_flags & IFF_RUNNING) == 0);
++    }
++
++#ifdef AIRPORT_WCL
++    std::puts("iwx enable/wakeup retry and rollback (wcl): passed");
++#else
++    std::puts("iwx enable/wakeup retry and rollback (non-wcl): passed");
++#endif
++    return 0;
++}
+diff --git a/tests/mesh_roam.cpp b/tests/mesh_roam.cpp
+new file mode 100644
+index 0000000..3815e3c
+--- /dev/null
++++ b/tests/mesh_roam.cpp
+@@ -0,0 +1,74 @@
++// Host test: moving between the routers of one network (-itlxmesh).
++// clang++ -std=c++17 tests/mesh_roam.cpp -o /tmp/mesh_roam && /tmp/mesh_roam
++#include "../itl80211/openbsd/net80211/ieee80211_mesh.h"
++#include <cassert>
++#include <cstdio>
++#include <cstdlib>
++#include <vector>
++using V = std::vector<uint8_t>;
++static V nbr(uint8_t last, uint8_t opclass, uint8_t chan, int pref) {
++    V e = {52, 13, 2, 0, 0, 0, 0, last, 0, 0, 0, 0, opclass, chan, 9};
++    if (pref >= 0) { e.insert(e.end(), {3, 1, uint8_t(pref)}); e[1] += 3; }
++    return e;
++}
++static V operator+(V a, const V &b) { a.insert(a.end(), b.begin(), b.end()); return a; }
++int main()
++{
++    // what an access point announces
++    V ies = V{0, 1, 'x'} + V{70, 5, 0x72, 0, 0, 0, 0} + V{127, 8, 0, 0, 0x08, 0, 0, 0, 0, 0x40} + V{54, 3, 1, 2, 1};
++    assert(mesh_ap_features(ies.data(), ies.size()) == (MESH_AP_11K | MESH_AP_11V | MESH_AP_11R));
++    V bare = V{0, 1, 'x'} + V{70, 5, 0x70, 0, 0, 0, 0} + V{127, 2, 0xff, 0xff};
++    assert(mesh_ap_features(bare.data(), bare.size()) == 0);
++    for (size_t n = 0; n <= ies.size(); n++) { V cut(ies.begin(), ies.begin() + n); mesh_ap_features(cut.data(), cut.size()); }
++
++    // requests to move
++    mesh_btm_req r;
++    V req = V{10, 7, 42, 0x07, 100, 0, 255} + nbr(1, 128, 100, 0) + nbr(2, 128, 36, 200) + nbr(3, 81, 6, -1) + nbr(4, 134, 5, 255);
++    assert(mesh_parse_btm_req(req.data(), req.size(), &r));
++    assert(r.token == 42 && r.has_list && r.abridged && r.disassoc && !r.ess_disassoc && r.count == 3);  // 6 GHz left out
++    uint8_t p; const uint8_t a1[6] = {2,0,0,0,0,1}, a2[6] = {2,0,0,0,0,2}, a3[6] = {2,0,0,0,0,3}, a9[6] = {2,0,0,0,0,9};
++    assert(!mesh_btm_allows(&r, a1, &p));
++    assert(mesh_btm_allows(&r, a2, &p) && p == 200 && r.list[1].channel == 36);
++    assert(mesh_btm_allows(&r, a3, &p) && p == 1);
++    assert(!mesh_btm_allows(&r, a9, &p));
++    V open = {10, 7, 1, 0x00, 0, 0, 1};
++    assert(mesh_parse_btm_req(open.data(), open.size(), &r) && !r.has_list && mesh_btm_allows(&r, a9, &p) && p == 0);
++    V term = V{10, 7, 1, 0x19, 0, 0, 1} + V(12, 0) + V{3, 'u', 'r', 'l'} + nbr(2, 128, 44, 9);
++    assert(mesh_parse_btm_req(term.data(), term.size(), &r) && r.ess_disassoc && r.count == 1 && r.list[0].channel == 44);
++    V liar = {10, 7, 1, 0x10, 0, 0, 1, 200, 'x'};
++    assert(!mesh_parse_btm_req(liar.data(), liar.size(), &r));
++    assert(!mesh_parse_btm_req(req.data(), 6, &r));
++    for (const V &full : {req, term})           // every cut, from an exact heap copy so ASan sees a stray read
++        for (size_t n = 0; n <= full.size(); n++) { V cut(full.begin(), full.begin() + n); mesh_parse_btm_req(cut.data(), cut.size(), &r); }
++    V many; for (int i = 0; i < 40; i++) many = many + nbr(i, 128, 36, 1);
++    mesh_neighbour list[MESH_MAX_NEIGHBOURS];
++    assert(mesh_parse_neighbours(many.data(), many.size(), list, MESH_MAX_NEIGHBOURS) == MESH_MAX_NEIGHBOURS);
++    srand(1);
++    for (int i = 0; i < 200000; i++) {
++        V x(rand() % 60); for (auto &b : x) b = rand() % 5 ? rand() % 60 : rand();
++        if (x.size() > 1) { x[0] = 10; x[1] = 7; }
++        mesh_parse_btm_req(x.data(), x.size(), &r); mesh_ap_features(x.data(), x.size());
++    }
++
++    // decisions
++    const int cur = mesh_score(30, 1, 0);                               // -70 dBm, 5 GHz
++    assert(!mesh_better(mesh_score(33, 1, 0), cur));                    // 3 dB more: stay
++    assert(mesh_better(mesh_score(40, 1, 0), cur));                     // -60
++    assert(!mesh_better(mesh_score(45, 0, 0), cur));                    // 2.4 GHz at -55 against usable 5 GHz: stay
++    assert(mesh_better(mesh_score(45, 0, 0), mesh_score(20, 1, 0)));    // 5 GHz gone at -80
++    for (int x = 1; x < 90; x++) for (int y = 1; y < 90; y++)           // never back and forth
++        for (int b = 0; b < 4; b++) for (int d = 0; d < 4; d++) {
++            const int s = mesh_score(x, b & 1, d & 1), t = mesh_score(y, (b >> 1) & 1, (d >> 1) & 1);
++            assert(!(mesh_better(s, t) && mesh_better(t, s)));
++        }
++    assert(mesh_scan_delay_ms(0, 100000, 0) == 1000 && mesh_scan_delay_ms(0, 100000, 95000) == 15000);
++    assert(mesh_scan_delay_ms(3, 100000, 1) == 45000 && mesh_scan_delay_ms(360, 100000, 1) == 120000);
++
++    // frames kept
++    static mesh_frame f[2];
++    assert(mesh_frame_slot(f, 2, a1, 20) == 0); f[0].length = 40; f[0].rssi = 20; memcpy(f[0].bssid, a1, 6);
++    assert(mesh_frame_slot(f, 2, a1, 5) == 0 && mesh_frame_slot(f, 2, a2, 5) == 1);
++    f[1].length = 40; f[1].rssi = 30; memcpy(f[1].bssid, a2, 6);
++    assert(mesh_frame_slot(f, 2, a3, 25) == 0 && mesh_frame_slot(f, 2, a3, 10) == -1);
++    puts("mesh_roam: ok");
++}
+diff --git a/tests/mesh_state.py b/tests/mesh_state.py
+new file mode 100644
+index 0000000..8df9101
+--- /dev/null
++++ b/tests/mesh_state.py
+@@ -0,0 +1,13 @@
++#!/usr/bin/env python3
++"""Runs the -itlxmesh state machine (the end of ieee80211.c, the real lines) in tests/mesh_state_host.cpp."""
++import os, shutil, subprocess, sys, tempfile
++root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++text = open(os.path.join(root, 'itl80211/openbsd/net80211/ieee80211.c')).read()
++start = text.index('/*\n * -itlxmesh: moving between')
++code = text[start:text.rindex('#endif')]
++cxx = os.environ.get('CXX') or next(c for c in ('clang++', 'clang++-18', 'g++') if shutil.which(c))
++with tempfile.TemporaryDirectory() as d:
++    open(os.path.join(d, 'mesh_glue.inc'), 'w').write(code)
++    out = os.path.join(d, 't')
++    subprocess.check_call([cxx, '-std=c++17', *sys.argv[1:], '-I', d, os.path.join(root, 'tests/mesh_state_host.cpp'), '-o', out])
++    subprocess.check_call([out])
+diff --git a/tests/mesh_state_host.cpp b/tests/mesh_state_host.cpp
+new file mode 100644
+index 0000000..8b61ece
+--- /dev/null
++++ b/tests/mesh_state_host.cpp
+@@ -0,0 +1,137 @@
++// Host test: the state machine of -itlxmesh (the end of ieee80211.c) on small stand-ins.
++// Built and run by tests/mesh_state.py, which cuts the real code out of ieee80211.c into mesh_glue.inc.
++#include "../itl80211/openbsd/net80211/ieee80211_mesh.h"
++#include <cassert>
++#include <cstdio>
++#include <cstdlib>
++#include <vector>
++typedef uint8_t u_int8_t; typedef unsigned u_int;
++enum ieee80211_state { IEEE80211_S_INIT, IEEE80211_S_SCAN, IEEE80211_S_AUTH, IEEE80211_S_ASSOC, IEEE80211_S_RUN };
++enum { IEEE80211_F_BGSCAN = 1, IEEE80211_F_RSNON = 2, IEEE80211_F_PSK = 4, IEEE80211_F_TX_MGMT_ONLY = 8 };
++enum { IEEE80211_CATEG_RADIO_MSRMNT = 5, IEEE80211_CATEG_WNM = 10, IEEE80211_CHAN_MAX = 255, IEEE80211_CHAN_DFS = 0x80000 };
++enum { IEEE80211_EVT_MESH_START = 10, IEEE80211_EVT_MESH_DONE, IEEE80211_EVT_MESH_FAIL, LINK_STATE_DOWN = 0, LINK_STATE_UP };
++#define IEEE80211_ADDR_LEN 6
++#define IEEE80211_ADDR_EQ(a, b) (!memcmp(a, b, 6))
++#define IEEE80211_ADDR_COPY(a, b) memcpy(a, b, 6)
++#define setbit(a, i) ((a)[(i) >> 3] |= 1 << ((i) & 7))
++#define isset(a, i) ((a)[(i) >> 3] & (1 << ((i) & 7)))
++struct ieee80211_channel { unsigned ic_flags = 0; };
++#define IEEE80211_CHAN_ANYC ((ieee80211_channel *)~0ul)
++struct ieee80211_frame { uint8_t i_addr1[6], i_addr2[6]; };
++struct ieee80211com;
++struct ieee80211_node {
++    uint8_t ni_bssid[6] = {}, ni_essid[32] = {}, ni_esslen = 0; uint8_t ni_rssi = 0; int ni_fails = 0;
++    ieee80211_channel *ni_chan = nullptr; bool ni_port_valid = false;
++    void *ni_unref_arg = nullptr; size_t ni_unref_arg_size = 0; void (*ni_unref_cb)(ieee80211com *, ieee80211_node *) = nullptr;
++};
++struct ieee80211com {
++    int ic_if = 0; ieee80211_state ic_state = IEEE80211_S_RUN; unsigned ic_flags = 0, ic_xflags = 0; int ic_mgt_timer = 0;
++    ieee80211_channel ic_channels[256]; ieee80211_node *ic_bss = nullptr; std::vector<ieee80211_node *> ic_tree;
++    int ic_bgscan_timeout = -1; uint32_t ic_bgscan_fail = 0;
++    uint8_t ic_des_bssid[6] = {}, ic_des_essid[32] = {}, ic_des_esslen = 0; bool ic_wcl_enterprise = false, ic_wcl_roam_lock = false;
++    int ic_sae_pt_valid = 0; ieee80211_mesh *ic_mesh = nullptr; const uint64_t *ic_mesh_awdl_us = nullptr;
++    void (*ic_event_handler)(ieee80211com *, int, void *) = nullptr;
++};
++static ieee80211com ic; static uint64_t now_ms = 1000000; static bool scan_ok = true;
++static std::vector<int> events, states; static std::vector<std::vector<uint8_t>> sent;
++static uint64_t airport_up_time() { return now_ms; }
++static int ieee80211_chan2ieee(ieee80211com *c, const ieee80211_channel *ch) { return int(ch - c->ic_channels); }
++#define IEEE80211_IS_CHAN_5GHZ(c) ((c) - ic->ic_channels > 14)
++#define RB_FOREACH(v, t, h) for (auto *v##_ : *(h)) if ((v = v##_) != nullptr)
++static void timeout_del(int *t) { *t = -1; }
++static bool timeout_pending(int *t) { return *t >= 0; }
++static void timeout_add_msec(int *t, int ms) { *t = ms; }
++static void ieee80211_begin_bgscan(int *) { if (scan_ok && !ic.ic_mgt_timer) ic.ic_flags |= IEEE80211_F_BGSCAN; }
++static int ieee80211_match_bss(ieee80211com *, ieee80211_node *n, int) { return n->ni_esslen != 3; }
++static void IEEE80211_SEND_ACTION(ieee80211com *c, ieee80211_node *, int cat, int act, int tok)
++{ sent.push_back({uint8_t(cat), uint8_t(act), uint8_t(tok), c->ic_mesh->resp_status}); }
++static void ieee80211_new_state(ieee80211com *, ieee80211_state s, int) { states.push_back(s); }
++#include "mesh_glue.inc"
++#undef IEEE80211_IS_CHAN_5GHZ
++
++static ieee80211_node bss, a, b; static ieee80211_mesh mesh; static uint64_t awdl_us;
++static void setup()
++{
++    ic = ieee80211com(); mesh = {}; events.clear(); states.clear(); sent.clear(); scan_ok = true; awdl_us = 0;
++    for (int i = 1; i < 178; i++) ic.ic_channels[i].ic_flags = 1;
++    int k = 1;
++    for (auto *n : {&bss, &a, &b}) { *n = ieee80211_node(); memset(n->ni_bssid, k++, 6); memcpy(n->ni_essid, "net", 3); n->ni_esslen = 3; n->ni_chan = &ic.ic_channels[40]; }
++    a.ni_chan = &ic.ic_channels[44]; b.ni_chan = &ic.ic_channels[6];
++    bss.ni_port_valid = true; ic.ic_bss = &bss; ic.ic_tree = {&a, &b}; ic.ic_flags = IEEE80211_F_RSNON | IEEE80211_F_PSK;
++    memcpy(ic.ic_des_essid, "net", 3); ic.ic_des_esslen = 3; ic.ic_mesh = &mesh; ic.ic_mesh_awdl_us = &awdl_us;
++    ic.ic_event_handler = [](ieee80211com *, int e, void *) { events.push_back(e); };
++}
++static void heard(ieee80211_node &n, int rssi, bool features = true)
++{
++    n.ni_rssi = rssi; std::vector<uint8_t> f(36);
++    for (uint8_t x : {70, 5, 2, 0, 0, 0, 0, 127, 3, 0, 0, 8}) if (features) f.push_back(x);
++    ieee80211_mesh_note(&ic, &n, f.data(), f.size(), 0);
++}
++static void frames(int rssi, int n = 40) { ieee80211_frame f = {}; memcpy(f.i_addr2, bss.ni_bssid, 6); while (n--) assert(ieee80211_mesh_signal(&ic, &f, rssi) == 1); }
++static std::vector<uint8_t> btm(uint8_t mode) { return {10, 7, 9, mode, 0, 0, 1}; }
++
++int main()
++{
++    ieee80211_frame f = {};
++    // not ready: net80211 is left alone
++    setup(); assert(!ieee80211_mesh_signal(&ic, &f, 10) && !ieee80211_mesh_timer(&ic) && !ieee80211_mesh_choose(&ic, nullptr));
++    ic.ic_mesh = nullptr; assert(!ieee80211_mesh_signal(&ic, &f, 10) && !ieee80211_mesh_holds(&ic, IEEE80211_S_AUTH)); ieee80211_mesh_tick(&ic); ieee80211_mesh_link(&ic, 0); ieee80211_mesh_reset(&ic);
++    setup(); ic.ic_wcl_enterprise = true; ieee80211_mesh_ready(&ic); assert(!mesh.ready);
++    setup(); ic.ic_flags = 0; ieee80211_mesh_ready(&ic); assert(!mesh.ready);
++
++    // strong signal: no scan; the neighbour list is asked for once
++    setup(); heard(bss, 60); heard(a, 50); ieee80211_mesh_ready(&ic); frames(60); assert(ic.ic_bgscan_timeout < 0);
++    now_ms += 4000; frames(60); frames(60); assert(sent.size() == 1 && sent[0][0] == 5 && sent[0][1] == 4 && mesh.features == 3);
++    uint8_t rep[] = {5, 5, sent[0][2], 52, 13, 9, 9, 9, 9, 9, 9, 0, 0, 0, 0, 128, 149, 9};
++    rep[2] ^= 1; ieee80211_mesh_action(&ic, rep, sizeof rep); assert(!mesh.neighbours); rep[2] ^= 1;
++    ieee80211_mesh_action(&ic, rep, sizeof rep); assert(mesh.neighbours == 1);
++    // a foreign weak frame starts nothing
++    ieee80211_mesh_signal(&ic, &f, 5); assert(ic.ic_bgscan_timeout < 0);
++    // weak: short scan on the known channels, then the move
++    frames(25); assert(ic.ic_bgscan_timeout == 1000); ic.ic_bgscan_timeout = -1;
++    assert(ieee80211_mesh_timer(&ic) == 1 && (ic.ic_flags & 1) && mesh.restricted);
++    assert(isset(mesh.channels, 44) && isset(mesh.channels, 149) && !isset(mesh.channels, 6) && !isset(mesh.channels, 36));
++    heard(a, 50); heard(b, 30);
++    ieee80211_node *next = ieee80211_mesh_choose(&ic, nullptr); assert(next == &a && mesh.reason == 1 && !mesh.restricted);
++    static int switched; switched = 0;
++    bss.ni_unref_cb = [](ieee80211com *, ieee80211_node *) { switched++; mesh.hold = 2; };
++    ieee80211_mesh_commit(&ic, next); assert(mesh.hold == 1 && events == std::vector<int>{10} && IEEE80211_ADDR_EQ(ic.ic_des_bssid, a.ni_bssid) && ic.ic_bgscan_timeout == 300);
++    ieee80211_mesh_link(&ic, 1); assert(mesh.hold == 1 && events.size() == 1);  // the old router renews its keys
++    frames(3); assert(ic.ic_bgscan_timeout == 300);                         // frames leave the move's timer alone
++    assert(ieee80211_mesh_timer(&ic) == 1 && switched == 1 && !bss.ni_unref_cb);  // stuck frames: forced
++    assert(ieee80211_mesh_holds(&ic, IEEE80211_S_AUTH) && ieee80211_mesh_holds(&ic, IEEE80211_S_RUN) && !ieee80211_mesh_holds(&ic, IEEE80211_S_SCAN));
++    now_ms += 180; ieee80211_mesh_link(&ic, 1); assert(!mesh.hold && mesh.moves == 1 && mesh.last_took_ms == 180 && events.back() == 11);
++    ieee80211_mesh_link(&ic, 1); assert(events.size() == 2);                // only the end of a move counts
++
++    // no gain: stay
++    setup(); heard(bss, 30); ieee80211_mesh_ready(&ic); frames(30); ieee80211_mesh_timer(&ic); heard(a, 33); assert(!ieee80211_mesh_choose(&ic, nullptr));
++    // the current one was heard stronger in the scan than before it: stay
++    bss.ni_rssi = 45; ic.ic_flags &= ~1; ieee80211_mesh_timer(&ic); heard(a, 48); assert(!ieee80211_mesh_choose(&ic, &bss));
++    // an old frame is no candidate
++    setup(); ieee80211_mesh_ready(&ic); heard(a, 60); now_ms += 30000; frames(20); ieee80211_mesh_timer(&ic); assert(!ieee80211_mesh_choose(&ic, nullptr));
++
++    // roam lock: no scan, and none of its results used
++    setup(); ieee80211_mesh_ready(&ic); frames(20); ic.ic_wcl_roam_lock = true; assert(ieee80211_mesh_timer(&ic) == 0 && !(ic.ic_flags & 1));
++    ic.ic_wcl_roam_lock = false; ieee80211_mesh_timer(&ic); heard(a, 60); ic.ic_wcl_roam_lock = true; assert(!ieee80211_mesh_choose(&ic, nullptr));
++    // AirDrop data: put off eight times, then allowed
++    setup(); ieee80211_mesh_ready(&ic); frames(20); awdl_us = now_ms * 1000 + 500;
++    for (int i = 0; i < 8; i++) { assert(ieee80211_mesh_timer(&ic) == 1 && !(ic.ic_flags & 1)); }
++    ieee80211_mesh_timer(&ic); assert(ic.ic_flags & 1);
++
++    // router's request: followed, refused, must
++    auto q = btm(0); setup(); ieee80211_mesh_ready(&ic); frames(60); ieee80211_mesh_action(&ic, q.data(), q.size());
++    assert(mesh.steer && (ic.ic_flags & 1) && sent.empty()); heard(a, 40); assert(ieee80211_mesh_choose(&ic, &bss) == &a && sent.size() == 1 && sent[0][1] == 8 && sent[0][2] == 9 && sent[0][3] == 0 && !mesh.steer);
++    setup(); ieee80211_mesh_ready(&ic); ieee80211_mesh_action(&ic, q.data(), q.size()); heard(a, 20); assert(!ieee80211_mesh_choose(&ic, &bss) && sent[0][3] == 7);
++    setup(); ieee80211_mesh_ready(&ic); ic.ic_wcl_roam_lock = true; ieee80211_mesh_action(&ic, q.data(), q.size()); assert(sent[0][3] == 1 && !(ic.ic_flags & 1));
++    q = btm(4); ieee80211_mesh_action(&ic, q.data(), q.size()); assert(ic.ic_flags & 1); heard(a, 14); assert(ieee80211_mesh_choose(&ic, nullptr) == &a);
++    setup(); ieee80211_mesh_ready(&ic); scan_ok = false; ieee80211_mesh_action(&ic, q.data(), q.size()); assert(sent[0][3] == 1 && !mesh.steer && !mesh.restricted);
++    setup(); ieee80211_mesh_ready(&ic); bss.ni_port_valid = false; ieee80211_mesh_action(&ic, q.data(), q.size()); assert(sent.empty() && !mesh.steers);
++
++    // a move that hangs: a new scan is asked for, the link going down ends it
++    setup(); ieee80211_mesh_ready(&ic); mesh.reason = 1; bss.ni_unref_arg = malloc(12); bss.ni_unref_cb = [](ieee80211com *, ieee80211_node *) {}; ic.ic_xflags = 8;
++    ieee80211_mesh_commit(&ic, &a); for (int i = 0; i < 4; i++) ieee80211_mesh_tick(&ic); assert(states.empty()); ieee80211_mesh_tick(&ic); assert(states == std::vector<int>{1});
++    ieee80211_mesh_link(&ic, 0); assert(!mesh.hold && mesh.failed == 1 && events.back() == 12 && !bss.ni_unref_cb && !bss.ni_unref_arg && !ic.ic_xflags);
++    // macOS leaves in the middle
++    setup(); ieee80211_mesh_ready(&ic); bss.ni_unref_arg = malloc(12); bss.ni_unref_cb = [](ieee80211com *, ieee80211_node *) {}; ieee80211_mesh_commit(&ic, &a); ieee80211_mesh_reset(&ic); assert(!mesh.hold && !mesh.ready && !bss.ni_unref_cb && !bss.ni_unref_arg && ic.ic_bgscan_timeout < 0); ieee80211_mesh_link(&ic, 0); assert(events.size() == 1);
++    puts("mesh_state: ok");
++}
+diff --git a/tools/test_awdl.py b/tools/test_awdl.py
+index 12b4e9b..2906001 100644
+--- a/tools/test_awdl.py
++++ b/tools/test_awdl.py
+@@ -44,6 +44,7 @@ subprocess.run(["python3", str(root / "tests/node_cache_join.py")], check=True)
+ subprocess.run(["python3", str(root / "tests/ht_primary_channel.py")], check=True)
+ subprocess.run(["python3", str(root / "tests/wcl_enterprise_link.py")], check=True)
+ subprocess.run(["python3", str(root / "tests/wcl_lid_wake.py")], check=True)
++subprocess.run(["python3", str(root / "tests/iwx_enable_wakeup.py")], check=True)
+ subprocess.run(["python3", str(root / "tests/awdl_tlc_rates.py")], check=True)
+ subprocess.run(["python3", str(root / "tests/awdl_scan_visibility.py")], check=True)
+ # The pattern set for the bluetoothd installed here (PR #1); 26.7.1's set elsewhere.

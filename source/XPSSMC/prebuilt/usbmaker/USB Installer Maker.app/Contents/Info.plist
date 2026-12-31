@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>English</string>
+	<key>CFBundleExecutable</key>
+	<string>USBInstallerMaker</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>org.xpssmc.usbmaker</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>USB Installer Maker</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>3.0.24</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>3.0.24</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>10.9</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>The EFI folder (EFI-XPS9550-READY) is read from here to install OpenCore on the disk or stick you choose.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>The EFI folder (EFI-XPS9550-READY) is read from here to install OpenCore on the disk or stick you choose.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>The EFI folder (EFI-XPS9550-READY) is read from here to install OpenCore on the disk or stick you choose. USB Installer Maker also keeps macOS downloads in Downloads/5920G-macOS-installers.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Needed when the EFI folder or an installer image is on a network share.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>USB Installer Maker tells Growl, when Growl is running, that the stick is ready.</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Needed to write OpenCore and the installer to the USB stick you choose, and to check it afterwards.</string>
+	<key>NSRequiresAquaSystemAppearance</key>
+	<false/>
+	<key>NSSupportsAutomaticGraphicsSwitching</key>
+	<true/>
+	<key>AcerBuildFlavour</key>
+	<string>release</string><!-- AcerBuildFlavour -->
+</dict>
+</plist>

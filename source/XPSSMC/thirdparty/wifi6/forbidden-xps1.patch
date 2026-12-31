@@ -1,0 +1,291 @@
+diff --git a/include/AWDLBuildGuard.hpp b/include/AWDLBuildGuard.hpp
+index 7c5996e..2cc3cc7 100644
+--- a/include/AWDLBuildGuard.hpp
++++ b/include/AWDLBuildGuard.hpp
+@@ -77,6 +77,7 @@ constexpr VerifiedBuild kVerifiedBuilds[] = {
+     {"25G416", "xnu-12377.161.15.702.13~1/RELEASE_X86_64"},   // macOS 26.7.3 (check-my-mac report)
+     {"25G422", "xnu-12377.161.15.702.20~1/RELEASE_X86_64"},   // macOS 26.7.4 beta (check-my-mac report)
+     {"25G424", "xnu-12377.161.15.702.20~2/RELEASE_X86_64"},   // macOS 26.7.4 (check-my-mac report)
++    {"25G429", "xnu-12377.161.15.702.20~3/RELEASE_X86_64"},   // macOS 26.7.4 (upstream c40c92b)
+ };
+ #endif
+ 
+diff --git a/itl80211/ItlDma.cpp b/itl80211/ItlDma.cpp
+index 22878bc..82b8010 100644
+--- a/itl80211/ItlDma.cpp
++++ b/itl80211/ItlDma.cpp
+@@ -106,6 +106,7 @@ bool ItlDmaArena::initialize(IOPCIDevice *pci, IOService *controller, uint8_t bi
+     owner->setProperty("ItlwmDMAMapper", mode);
+     owner->setProperty("ItlwmDMAAddressBits", bits, 32);
+     owner->setProperty("ItlwmDMAPoolBytes", BlockCount * BlockSize, 32);
++    publishStats();
+     IOLog("AirportItlwm: DMA mapper=%s bits=%u pool=%u MiB\n", mode, bits, BlockCount);
+     return true;
+ }
+@@ -152,9 +153,12 @@ bool ItlDmaArena::allocate(uint32_t size, uint32_t alignment, ItlDmaBuffer &buff
+     }
+     uint32_t failure = ++failures;
+     uint32_t used = usedPages;
++    uint32_t retired = retiredPages;
++    bool deferred = recyclingDeferred;
+     IOSimpleLockUnlock(lock);
+     if (failure == 1 || !(failure & (failure - 1)))
+-        IOLog("AirportItlwm: DMA pool exhausted size=%u used=%u failures=%u\n", size, used * PageSize, failure);
++        DMA_LOG("DMA pool exhausted size=%u used=%u retired=%u deferred=%u failures=%u\n",
++            size, used * PageSize, retired * PageSize, deferred ? 1U : 0U, failure);
+     return false;
+ }
+ 
+@@ -172,6 +176,7 @@ void ItlDmaArena::deallocate(ItlDmaBuffer &buffer)
+     auto &block = blocks[buffer.block];
+     if (recyclingDeferred) {
+         block.runs[buffer.page] |= Retired;
++        retiredPages += buffer.pages;
+     } else {
+         for (uint32_t n = 0; n < buffer.pages; n++)
+             block.runs[buffer.page + n] = 0;
+@@ -181,6 +186,24 @@ void ItlDmaArena::deallocate(ItlDmaBuffer &buffer)
+     bzero(&buffer, sizeof(buffer));
+ }
+ 
++void ItlDmaArena::retire(ItlDmaBuffer &buffer)
++{
++    if (!buffer.arena)
++        return;
++    IOSimpleLockLock(lock);
++    if (buffer.arena != this || buffer.block >= BlockCount || !buffer.pages ||
++        buffer.page + buffer.pages > PagesPerBlock ||
++        blocks[buffer.block].runs[buffer.page] != buffer.pages) {
++        IOSimpleLockUnlock(lock);
++        panic("AirportItlwm: invalid DMA pool retire");
++    }
++    auto &block = blocks[buffer.block];
++    block.runs[buffer.page] |= Retired;
++    retiredPages += buffer.pages;
++    IOSimpleLockUnlock(lock);
++    bzero(&buffer, sizeof(buffer));
++}
++
+ void ItlDmaArena::deferRecycling()
+ {
+     IOSimpleLockLock(lock);
+@@ -206,8 +229,44 @@ void ItlDmaArena::reclaim()
+             p += count - 1;
+         }
+     }
++    retiredPages = 0;
+     recyclingDeferred = false;
+     IOSimpleLockUnlock(lock);
++    publishStats();
++}
++
++void ItlDmaArena::publishStats()
++{
++    if (!owner || !lock)
++        return;
++    IOSimpleLockLock(lock);
++    const uint32_t used = usedPages;
++    const uint32_t high = highWaterPages;
++    const uint32_t retired = retiredPages;
++    const uint32_t fail = failures;
++    const bool deferred = recyclingDeferred;
++    const bool changed = !statsPublished ||
++        used != publishedUsedPages ||
++        high != publishedHighWaterPages ||
++        retired != publishedRetiredPages ||
++        fail != publishedFailures ||
++        deferred != publishedDeferred;
++    if (changed) {
++        publishedUsedPages = used;
++        publishedHighWaterPages = high;
++        publishedRetiredPages = retired;
++        publishedFailures = fail;
++        publishedDeferred = deferred;
++        statsPublished = true;
++    }
++    IOSimpleLockUnlock(lock);
++    if (!changed)
++        return;
++    owner->setProperty("ItlwmDMAUsedBytes", used * PageSize, 32);
++    owner->setProperty("ItlwmDMAHighWaterBytes", high * PageSize, 32);
++    owner->setProperty("ItlwmDMARetiredBytes", retired * PageSize, 32);
++    owner->setProperty("ItlwmDMAFailures", fail, 32);
++    owner->setProperty("ItlwmDMADeferred", deferred ? kOSBooleanTrue : kOSBooleanFalse);
+ }
+ 
+ void ItlDmaArena::destroy()
+diff --git a/itl80211/ItlDma.hpp b/itl80211/ItlDma.hpp
+index ff9ec2b..c62177f 100644
+--- a/itl80211/ItlDma.hpp
++++ b/itl80211/ItlDma.hpp
+@@ -32,8 +32,10 @@ public:
+     static ItlDmaArena *create(IOPCIDevice *device, IOService *owner, uint8_t bits);
+     bool allocate(uint32_t size, uint32_t alignment, ItlDmaBuffer &buffer);
+     void deallocate(ItlDmaBuffer &buffer);
++    void retire(ItlDmaBuffer &buffer);
+     void deferRecycling();
+     void reclaim();
++    void publishStats();
+     void destroy();
+ 
+ private:
+@@ -63,9 +65,16 @@ private:
+     IOMapper *mapper;
+     uint32_t usedPages;
+     uint32_t highWaterPages;
++    uint32_t retiredPages;
+     uint32_t failures;
++    uint32_t publishedUsedPages;
++    uint32_t publishedHighWaterPages;
++    uint32_t publishedRetiredPages;
++    uint32_t publishedFailures;
+     bool opened;
+     bool recyclingDeferred;
++    bool publishedDeferred;
++    bool statsPublished;
+ };
+ 
+ #endif
+diff --git a/itlwm/hal_iwx/ItlIwx.cpp b/itlwm/hal_iwx/ItlIwx.cpp
+index 75f1f31..2003713 100644
+--- a/itlwm/hal_iwx/ItlIwx.cpp
++++ b/itlwm/hal_iwx/ItlIwx.cpp
+@@ -3515,6 +3515,22 @@ iwx_dma_contig_free(struct iwx_dma_info *dma)
+     dma->vaddr = NULL;
+ }
+ 
++void ItlIwx::
++iwx_dma_contig_retire(struct iwx_dma_info *dma)
++{
++#ifdef AIRPORT_VTD
++    if (!dma)
++        return;
++    if (dma->mapping.arena)
++        dma->mapping.arena->retire(dma->mapping);
++    dma->vaddr = nullptr;
++    dma->paddr = 0;
++    dma->size = 0;
++#else
++    (void)dma;
++#endif
++}
++
+ /**
+  * struct iwl_rx_transfer_desc - transfer descriptor
+  * @addr: ptr to free buffer start address
+@@ -4385,8 +4401,11 @@ iwx_stop_device(struct iwx_softc *sc)
+ #ifdef AIRPORT_VTD
+     sc->sc_pcitag->setBusMasterEnable(false);
+     iwx_reset_rx_ring(sc, &sc->rxq);
+-    for (qid = 0; qid < nitems(sc->txq); qid++)
++    for (qid = 0; qid < nitems(sc->txq); qid++) {
+         iwx_reset_tx_ring(sc, &sc->txq[qid]);
++        if (qid > IWX_QID_MGMT)
++            iwx_free_tx_ring(sc, &sc->txq[qid]);
++    }
+ #endif
+     
+     /*
+@@ -4882,11 +4901,8 @@ fail:
+         awdlCoexQueueStage = failureStage;
+     if (stationId == IWX_MONITOR_STA_ID)
+         awdlLog("queue allocation failure stage %s error %d\n", failureStage, err);
+-#ifdef AIRPORT_VTD
+-    if (submitted)
+-        sc->sc_dmat->deferRecycling();
+-#endif
+     iwx_free_resp(sc, &hcmd);
++    bool fwQueueDisabled = false;
+     if (fwQueueEnabled && enableGen == sc->sc_generation &&
+         !(sc->sc_flags & (IWX_FLAG_SHUTDOWN | IWX_FLAG_HW_ERR))) {
+         if (tid >= 0 && tid < 16)
+@@ -4904,10 +4920,22 @@ fail:
+                 .flags = IWX_CMD_WANT_RESP,
+                 .resp_pkt_len = sizeof(*pkt) + sizeof(*resp),
+             };
+-            if (iwx_send_cmd(sc, &disableHcmd) == 0)
++            if (iwx_send_cmd(sc, &disableHcmd) == 0) {
++                fwQueueDisabled = disableHcmd.resp_pkt &&
++                    !(disableHcmd.resp_pkt->hdr.group_id & IWX_CMD_FAILED_MSK);
+                 iwx_free_resp(sc, &disableHcmd);
++            }
+         }
+     }
++#ifdef AIRPORT_VTD
++    if (submitted && !fwQueueDisabled) {
++        // Only the descriptor ring and byte-count table addresses were handed to firmware;
++        // retire those two buffers until bus mastering is disabled instead of deferring
++        // recycling for the entire DMA arena.
++        iwx_dma_contig_retire(&ring->desc_dma);
++        iwx_dma_contig_retire(&ring->bc_tbl);
++    }
++#endif
+ #ifndef AIRPORT_VTD
+     iwx_reset_tx_ring(sc, ring);
+ #endif
+@@ -10391,6 +10419,8 @@ awdlCoexBaRemovePeer(struct iwx_softc *sc, ItlAWDL::PeerSlot &awdlPeer)
+     if (txQueue >= 0 && txQueue < int(nitems(sc->txq)) && !flushErr && !rmErr) {
+         awdlCoexBaTxResetting = txQueue;
+         iwx_reset_tx_ring(sc, &sc->txq[txQueue]);
++        if (txQueue > IWX_QID_MGMT)
++            iwx_free_tx_ring(sc, &sc->txq[txQueue]);
+         awdlCoexBaTxResetting = -1;
+     }
+     if (flushErr || rmErr)
+@@ -21009,6 +21039,8 @@ awdlCh6TxTeardown(struct iwx_softc *sc)
+     if (awdlCh6TxQueue >= 0 && awdlCh6TxQueue < int(nitems(sc->txq))) {
+         if (!flushErr && !rmErr) {
+             iwx_reset_tx_ring(sc, &sc->txq[awdlCh6TxQueue]);
++            if (awdlCh6TxQueue > IWX_QID_MGMT)
++                iwx_free_tx_ring(sc, &sc->txq[awdlCh6TxQueue]);
+             awdlCh6TxQueue = -1;
+         } else {
+             // The firmware may still own the queue: keep its number reserved (and its completions handled) and
+@@ -22458,6 +22490,8 @@ awdlCoexTxSetup(struct iwx_softc *sc)
+                     awdlCoexOrphanGen = gen;
+                 } else {
+                     iwx_reset_tx_ring(sc, &sc->txq[queue]);
++                    if (queue > IWX_QID_MGMT)
++                        iwx_free_tx_ring(sc, &sc->txq[queue]);
+                 }
+             }
+         }
+@@ -22499,9 +22533,11 @@ awdlCoexTxTeardown(struct iwx_softc *sc)
+     // Only when the firmware has let go of the queue is the ring freed here, with its node references.
+     // Otherwise it is kept as an orphan: a late completion or a later reset still knows it is ours.
+     if (awdlCoexQueue >= 0 && awdlCoexQueue < int(nitems(sc->txq))) {
+-        if (!flushErr && !rmErr)
++        if (!flushErr && !rmErr) {
+             iwx_reset_tx_ring(sc, &sc->txq[awdlCoexQueue]);
+-        else {
++            if (awdlCoexQueue > IWX_QID_MGMT)
++                iwx_free_tx_ring(sc, &sc->txq[awdlCoexQueue]);
++        } else {
+             awdlCoexOrphanQueue = awdlCoexQueue;
+             awdlCoexOrphanGen = gen;
+         }
+diff --git a/itlwm/hal_iwx/ItlIwx.hpp b/itlwm/hal_iwx/ItlIwx.hpp
+index 022b52f..4642197 100644
+--- a/itlwm/hal_iwx/ItlIwx.hpp
++++ b/itlwm/hal_iwx/ItlIwx.hpp
+@@ -260,6 +260,7 @@ public:
+     int    iwx_dma_contig_alloc(bus_dma_tag_t, struct iwx_dma_info *, bus_size_t,
+             bus_size_t);
+     void    iwx_dma_contig_free(struct iwx_dma_info *);
++    void    iwx_dma_contig_retire(struct iwx_dma_info *);
+     int    iwx_alloc_rx_ring(struct iwx_softc *, struct iwx_rx_ring *);
+     void    iwx_disable_rx_dma(struct iwx_softc *);
+     void    iwx_reset_rx_ring(struct iwx_softc *, struct iwx_rx_ring *);
+diff --git a/tools/build.py b/tools/build.py
+index c26a093..b170469 100644
+--- a/tools/build.py
++++ b/tools/build.py
+@@ -13,7 +13,7 @@ R=Path(__file__).resolve().parents[1]
+ NAME='ForbiddenItlwm';ID='com.retropineaple.ForbiddenItlwm';VER='0.7.0'
+ # Per macOS target: the IO80211 header set, the build marker, and which version header directory stays off the quote path.
+ TARGETS={
+-    'tahoe':dict(io80211='__MAC_26_0',marker='forbidden-0.7.0-beta.4',skip=('macOS15','macOS14','macOS13')),
++    'tahoe':dict(io80211='__MAC_26_0',marker='forbidden-0.7.0-beta.4-xps1',skip=('macOS15','macOS14','macOS13')),
+     'sequoia':dict(io80211='__MAC_15_2',marker='forbidden-0.7.0-beta.4-sequoia',skip=('macOS15','macOS26','macOS14','macOS13')),
+     # Sonoma 14.4 and later: IO80211FamilyV2 without WCL, as upstream's AirportItlwm-Sonoma14.4 target.
+     'sonoma':dict(io80211='__MAC_14_4',marker='forbidden-0.7.0-beta.4-sonoma',skip=('macOS15','macOS26','macOS14','macOS13'),wcl=False),

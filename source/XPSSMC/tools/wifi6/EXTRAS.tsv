@@ -1,0 +1,37 @@
+# Per-card "extra options" for the Wi-Fi row (xps-wifi6, 16 Dec 2026). All rootless. xps-devopt.sh reads this file
+# from its own folder, so ship it beside the script.
+# id	label	kind	value	cards	modes	default	track	note (shown under the switch; for an unavailable row it is the reason)
+# default: 0 = off, 1 = on, anything else = on with that value (cc: US). ax4
+# kind: arg = boot-arg word (%s = picked value), kext = enable bundle <value> in place of the stock one,
+#       shared = shown here, but set by another control of the installer (value names it), never touched here,
+#       none = never available yet (shown only with "Show test and unavailable options")
+# cards: all (= every Intel card) | ax (AX200/AX1650/AX210/AX1675) | brcm (every Broadcom card) | a space-free comma list.
+# kind quirk (brcm-1): Kernel > Quirks > <value> is true exactly when the row is picked and available. modes: all | comma list of wlmode values.
+he	Wi-Fi 6 speed (802.11ax)	arg	itlwm_he=1	ax	all	1	release	Faster links on Wi-Fi 6 routers. Not for the AC 9260, a Wi-Fi 5 card.
+cc	Country code	arg	itlwm_cc=%s	all	all	0	release	Two-letter code (for example US) so the card uses your country's channels. The card's own limits still apply.
+noht40	Router fix: 20 MHz on 2.4 GHz	arg	-noht40	all	all	1	release	Try this if 2.4 GHz networks drop or crawl.
+novht	Router fix: no 802.11ac	arg	-novht	all	all	0	release	Try this if a 5 GHz router won't connect. Slower when on.
+lidwake	Faster Wi-Fi after opening the lid	arg	-itlwmlidwake	all	airdrop	1	dev	ForbiddenItlwm only (Tahoe and Sequoia).
+wpa3	WPA3 networks	arg	-itlwmwpa3	ax	airdrop	1	dev	Joins WPA3-only and WPA2/WPA3 networks. ForbiddenItlwm on AX cards; the Experimental driver has WPA3 built in.
+rfkill	Show Wi-Fi off for the airplane key	arg	-itlwmrfkillpower	ax	airdrop	0	dev	macOS shows Wi-Fi as off while the radio switch is on.
+awdloff	Keep the driver, turn AirDrop off	arg	-itlawdloff	ax	airdrop	0	dev	Plain Wi-Fi with ForbiddenItlwm's other fixes.
+logf	Driver log for Collect Logs	arg	-itllog	ax	airdrop	1	debug	Keeps the last 512 driver lines readable after a failed wake.
+loge	Driver log for Collect Logs	arg	itlwm_log=1	all	eric	0	debug	Verbose Eric driver log.
+btidle	Bluetooth power saving	kext	IntelBluetoothFirmware_254.kext,IntelBTPatcher_254.kext	all	standard	1	release	IntelBluetoothFirmware + IntelBTPatcher 2.5.4 let the Bluetooth chip sleep after 2 s idle, so the CPU reaches deeper power states. Untested on sleep and battery.
+btsave	Bluetooth power saving	kext	IntelBluetoothFirmware_254.kext,BTLEAdvFixup_Tahoe_xps1.kext	ax	airdrop	1	dev	macOS 26 only. Lets the Bluetooth chip sleep after 2 s idle, with the AirDrop driver. Untested on sleep and battery.
+memfix	Wi-Fi memory fix	kext	ForbiddenItlwm_Tahoe_xps1.kext	ax	airdrop	1	dev	macOS 26 only. ForbiddenItlwm 0.7.0-beta.4 with a later fix: Wi-Fi memory is reused again after a failed queue setup. Turn off for the original driver.
+newdrv	Newer AirDrop driver	kext	ForbiddenItlwm_Tahoe_xps2.kext	ax	airdrop	1	dev	macOS 26 only. ForbiddenItlwm 0.8.0-alpha.2. Universal Control over Wi-Fi works with it (seen on an AX200). It has the real-time path for Sidecar. Turn off for the older driver.
+awdlfree	AirDrop without a Wi-Fi network	arg	-itlawdlunassoc	ax	airdrop	1	dev	Only with the newer AirDrop driver. AirDrop works while Wi-Fi is on but not joined to a network. Joining your Wi-Fi comes first.
+llw7	Sidecar picture as single frames (test)	arg	-itlxllw7	ax	airdrop	0	dev	Only with the newer AirDrop driver. Try it if wireless Sidecar stays black. Sends the picture the way that worked on another Intel card.
+rtch6	Steadier Universal Control	arg	-itlxrtch6	ax	airdrop	1	dev	Only with the newer AirDrop driver. No visits to channel 6 during Universal Control or Sidecar. It was on when Universal Control worked. New devices may take longer to appear then.
+watch	Apple Watch unlock (test)	arg	-itlawdlfakeranging	ax	airdrop	0	dev	Only with the newer AirDrop driver. Less secure than on a Mac: distance is judged by signal strength, which can be relayed. Turn it on in System Settings too.
+mesh	Move between mesh routers	arg	-itlxmesh	ax	airdrop	1	dev	Only with the newer AirDrop driver. When the signal is weak or the router asks, moves to the better one of your routers. Password networks only. Stays put during Universal Control.
+linkpwr	Wi-Fi and card reader link power saving	arg	-itlwmaspm	ax	airdrop	1	dev	macOS 26 only. Lets the Wi-Fi card and the empty SD card reader rest when idle. May save battery, not measured yet. Turn it off if Wi-Fi drops or SD cards fail.
+btfast	Faster AirDrop discovery	arg	-btleadvnodupfilter	ax	airdrop	1	dev	The Mac notices at once when an iPhone wants to AirDrop to it, not up to 10 seconds later. The Bluetooth chip reports more, which may cost a little battery (not measured).
+a2dp	AirPods sound fix	shared	Bluetooth: AirPods sound fix	all,brcm	standard,airdrop,brcm,brcmtb	1	release	Same switch as the installer's Bluetooth box. The Experimental driver's Bluetooth fixup has it on already.
+bcc	Country code	arg	brcmfx-country=%s	brcm	brcm,brcmtb	0	release	Two-letter code (for example AU) so the Broadcom card uses your country's channels (AirportBrcmFixup).
+sbdma	Tahoe DMA mapping (VT-d)	arg	-sbcmdma	brcm	brcm	1	dev	macOS 26 only. SimpleBCM maps the card's DMA through IODMACommand, which this laptop needs because VT-d stays on. Turn off only if Wi-Fi fails on 26.
+awdlcc	AirDrop channel fix	arg	-sbcmawdlcc	brcm	brcm	0	dev	macOS 26 only. Keeps Wi-Fi speed up while AirDrop uses the radio.
+bdelay	Start Wi-Fi 10 seconds later	arg	sbcmdelay=10000	brcm	brcm	0	dev	Try this if Wi-Fi does not come up after start-up.
+wtbawdloff	Keep the driver, turn AirDrop off	arg	-wtbawdloff	brcm	brcmtb	0	dev	Plain Wi-Fi with WiFiTahoeBridge.
+iomapoff	VT-d off (fallback)	quirk	DisableIoMapper	brcm	brcm,brcmtb	0	dev	If Wi-Fi freezes or drops on any macOS. The SD card reader then runs without its VT-d mapping (untested).

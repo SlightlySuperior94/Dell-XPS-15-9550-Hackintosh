@@ -1,0 +1,12 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ x86_64-macos ]
+install-name:    '/usr/lib/libSystem.B.dylib'
+current-version: 125.2
+exports:
+  - targets:     [ x86_64-macos ]
+    symbols:     [ _dispatch_queue_create, _dispatch_async_f, __dispatch_main_q, _malloc, _free, dyld_stub_binder, _snprintf, _printf, _memset, _memcpy, ___bzero, _bzero, _strstr, _strchr, _time, _strncmp, _strlen, _getenv,
+                   _access, _unlink, _mkdir, _fopen, _fputs, _fclose, _exit, _sysctlbyname, _dlopen, _dlsym, _system, _strspn, _atoi, _fgets, _fread, _getpid, _getuid, _getgid, _syslog,
+                   _mach_host_self, _mach_task_self_, _host_processor_info, _host_statistics, _host_statistics64, _vm_deallocate,
+                   _mach_port_deallocate, _getifaddrs, _freeifaddrs, _statvfs, _getloadavg, _strcmp, _popen, _pclose, _sscanf ]
+...

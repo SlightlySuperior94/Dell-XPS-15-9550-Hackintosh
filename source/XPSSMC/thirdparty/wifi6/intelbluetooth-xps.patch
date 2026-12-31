@@ -1,0 +1,273 @@
+diff -ru a/IntelBluetoothFirmware/IntelBluetoothFirmware.cpp b/IntelBluetoothFirmware/IntelBluetoothFirmware.cpp
+--- a/IntelBluetoothFirmware/IntelBluetoothFirmware.cpp
++++ b/IntelBluetoothFirmware/IntelBluetoothFirmware.cpp
+@@ -9,6 +9,12 @@
+ #include "BtIntel.h"
+ 
+ #include "IntelBluetoothFirmware.hpp"
++#include <pexpert/pexpert.h>
++
++extern bool gBtControllerSilent;   // IntelBluetoothOpsGen3.cpp
++extern bool gBtFirmwareRunning;
++extern bool gBtOtherFirmware;
++extern char gBtFound[80];
+ #include <libkern/libkern.h>
+ #include <libkern/OSKextLib.h>
+ #include <libkern/version.h>
+@@ -55,6 +61,14 @@
+ {
+     XYLog("Driver Start()\n");
+     char fwName[64];
++    // Later starts follow a sleep or a reset, because the port loses power in every sleep.
++    static bool started = false;
++    // The start right after a fresh start (see below) may also use the one port reset for a silent controller.
++    static bool freshSent = false;
++    const bool firstStart = !started;
++    const bool resetAllowed = firstStart || freshSent;
++    started = true;
++    freshSent = false;
+     m_pDevice = OSDynamicCast(IOUSBHostDevice, provider);
+     if (m_pDevice == NULL) {
+         XYLog("Driver Start fail, not usb device\n");
+@@ -90,14 +104,75 @@
+     if (!m_pBTIntel->setup()) {
+         cleanUp();
+         stop(this);
++        resetSilentController(provider, resetAllowed);
+         return false;
+     }
+     m_pBTIntel->getFirmwareName(fwName, sizeof(fwName));
++    // What the first start since macOS came up found on the controller, before anything of ours ran.
++    if (firstStart && provider->getProvider())
++        provider->getProvider()->setProperty("IntelBTFound", gBtFound);
++    if (firstStart && gBtFirmwareRunning && wantsFreshStart(provider)) {
++        freshSent = true;
++        freshStart(provider);
++        return false;
++    }
+     publishReg(true, fwName);
+     cleanUp();
+     return true;
+ }
+ 
++// AX200 (8087:0029) that answered nothing at the first start since macOS came up (24 Dec 2026, 03:19): one USB port
++// reset, so the device comes back and this driver starts on it again. Only then, never after a sleep, never twice.
++// -ibtnoreset turns it off. IntelBTStartReset on the port shows that it ran.
++void IntelBluetoothFirmware::resetSilentController(IOService *provider, bool firstStart)
++{
++    int off;
++    IOUSBHostDevice *device = OSDynamicCast(IOUSBHostDevice, provider);
++    if (!firstStart || !gBtControllerSilent || !device || PE_parse_boot_argn("-ibtnoreset", &off, sizeof(off)))
++        return;
++    if (USBToHost16(device->getDeviceDescriptor()->idVendor) != 0x8087 ||
++        USBToHost16(device->getDeviceDescriptor()->idProduct) != 0x0029)
++        return;
++    if (IOService *port = device->getProvider())
++        port->setProperty("IntelBTStartReset", true);
++    device->reset();
++}
++
++// The controller keeps its firmware, and whatever state that firmware is in, over a restart of the laptop, also firmware
++// that another driver loaded (gBtFound says which). Other firmware than ours is always replaced, ours only on request.
++bool IntelBluetoothFirmware::wantsFreshStart(IOService *provider)
++{
++    int on;
++    IOUSBHostDevice *device = OSDynamicCast(IOUSBHostDevice, provider);
++    return device && (gBtOtherFirmware || PE_parse_boot_argn("-ibtfresh", &on, sizeof(on))) &&
++        USBToHost16(device->getDeviceDescriptor()->idVendor) == 0x8087 &&
++        USBToHost16(device->getDeviceDescriptor()->idProduct) == 0x0029;
++}
++
++// -ibtfresh, AX200 only, only at the first start since macOS came up: Intel's own reset command (0xFC01, the one Linux
++// recovers with) sends the controller back to its bootloader. It leaves the USB port, comes back, and this driver
++// starts on it again and loads the firmware. If it does not leave by itself within 2 s, its port is reset, so there is
++// always a next start. IntelBTFreshStart on the port: 1 = it left by itself, 2 = the port was reset.
++void IntelBluetoothFirmware::freshStart(IOService *provider)
++{
++    IOUSBHostDevice *device = OSDynamicCast(IOUSBHostDevice, provider);
++    IOService *port = device->getProvider();
++    if (port)
++        port->retain();
++    m_pBTIntel->resetToBootloader();
++    cleanUp();
++    stop(this);
++    for (int i = 0; i < 40 && !device->isInactive(); i++)
++        IOSleep(50);
++    const bool left = device->isInactive();
++    if (port) {
++        port->setProperty("IntelBTFreshStart", left ? 1 : 2, 32);
++        port->release();
++    }
++    if (!left)
++        device->reset();
++}
++
+ void IntelBluetoothFirmware::publishReg(bool isSucceed, const char *fwName)
+ {
+     m_pDevice->setProperty("FirmwareLoaded", isSucceed);
+diff -ru a/IntelBluetoothFirmware/IntelBluetoothFirmware.hpp b/IntelBluetoothFirmware/IntelBluetoothFirmware.hpp
+--- a/IntelBluetoothFirmware/IntelBluetoothFirmware.hpp
++++ b/IntelBluetoothFirmware/IntelBluetoothFirmware.hpp
+@@ -50,6 +50,10 @@
+     
+     void cleanUp();
+     
++    void resetSilentController(IOService *provider, bool firstStart);
++    bool wantsFreshStart(IOService *provider);
++    void freshStart(IOService *provider);
++    
+     void publishReg(bool isSucceed, const char *fwName);
+     
+ private:
+diff -ru a/IntelBluetoothFirmware/IntelBluetoothOpsGen3.cpp b/IntelBluetoothFirmware/IntelBluetoothOpsGen3.cpp
+--- a/IntelBluetoothFirmware/IntelBluetoothOpsGen3.cpp
++++ b/IntelBluetoothFirmware/IntelBluetoothOpsGen3.cpp
+@@ -99,10 +99,34 @@
+     return true;
+ }
+ 
++// Set when the controller answered nothing at all, not even its version (IntelBluetoothFirmware::start).
++bool gBtControllerSilent = false;
++
++// What the controller was running when the driver found it: "bootloader", "firmware build-week.year" or "firmware" when
++// its answer has no build. true in gBtFirmwareRunning for the last two (IntelBluetoothFirmware::start).
++bool gBtFirmwareRunning = false;
++char gBtFound[80] = "";
++
++// Running firmware that is not the build of our ibt-20-1-3.sfi (193, week 33 of 2024), so another driver or an older
++// version of this one loaded it. Only looked at for the AX200, the card that file is for. Change it with the file.
++bool gBtOtherFirmware = false;
++
++static void noteFound(const IntelVersion *ver)
++{
++    gBtFirmwareRunning = ver->fw_variant == 0x23;
++    gBtOtherFirmware = gBtFirmwareRunning &&
++        !(ver->fw_build_num == 193 && ver->fw_build_ww == 33 && ver->fw_build_yy == 24);
++    if (gBtFirmwareRunning)
++        snprintf(gBtFound, sizeof(gBtFound), "firmware %u-%u.%u", ver->fw_build_num, ver->fw_build_ww, ver->fw_build_yy);
++    else
++        snprintf(gBtFound, sizeof(gBtFound), "bootloader");
++}
++
+ bool IntelBluetoothOpsGen3::
+ setup()
+ {
+     uint8_t v[CMD_BUF_MAX_SIZE];
++    memset(v, 0, sizeof(v));
+     IntelVersion *verPtr = reinterpret_cast<IntelVersion *>(v);
+     IntelVersionTLV verTLV;
+     
+@@ -115,7 +139,13 @@
+     int actLen = readVersionTyP(verPtr);
+     
+     if (actLen <= 0) {
++        // The controller sometimes misses its first command after a wake: ask once more.
++        actLen = readVersionTyP(verPtr);
++    }
++    
++    if (actLen <= 0) {
+         XYLog("Reading Intel version command failed\n");
++        gBtControllerSilent = true;
+         return false;
+     }
+     
+@@ -125,6 +155,7 @@
+         
+         /* Display version information */
+         intelVersionInfo(verPtr);
++        noteFound(verPtr);
+         
+         /* Check for supported iBT hardware variants of this firmware
+          * loading method.
+@@ -165,9 +196,26 @@
+         return false;
+     }
+     
++    // img_type 0x01 is the bootloader. An answer without a usable image type comes from running firmware.
++    gBtFirmwareRunning = verTLV.img_type != 0x01;
++    snprintf(gBtFound, sizeof(gBtFound), gBtFirmwareRunning ? "firmware" : "bootloader");
++
+     if (INTEL_HW_PLATFORM(verTLV.cnvi_bt) != 0x37) {
+         XYLog("Unsupported Intel hardware platform (0x%2x)\n",
+               INTEL_HW_PLATFORM(verTLV.cnvi_bt));
++        // The firmware of Dec 2019 that IntelBTUnified loads ends up here (31 Dec 2026, 16:40). The older form of the
++        // question may still tell the build. No usable answer means it is not ours: ours names its hardware above.
++        if (gBtFirmwareRunning) {
++            char head[40];
++            snprintf(head, sizeof(head), " (answer %d: %02x%02x%02x%02x%02x%02x%02x%02x)", actLen,
++                     v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
++            if (readVersion(verPtr) && verPtr->hw_platform == 0x37 && verPtr->fw_variant == 0x23)
++                noteFound(verPtr);
++            else
++                gBtOtherFirmware = true;
++            const size_t used = strlen(gBtFound);
++            snprintf(gBtFound + used, sizeof(gBtFound) - used, "%s", head);
++        }
+         // TODO: We found that the Gen 2 bluetooth may return different size with IntelVersion when in OPERATIONAL mode, then the code will go here, considering we will not attach the really unsupported device to this driver, so we fake it as firmware loaded done here.
+         return true;
+     }
+@@ -208,6 +256,7 @@
+                 return false;
+             }
+             
++            noteFound(verPtr);
+             if (!bootloaderSetup(verPtr)) {
+                 return false;
+             }
+@@ -715,6 +764,9 @@
+ bool IntelBluetoothOpsGen3::
+ getFirmwareName(char *fwname, size_t len)
+ {
++    // The AX200 and the cards before it are loaded by the Gen2 code, which keeps the name in its own field.
++    if (!this->loadedFirmwareName[0])
++        return IntelBluetoothOpsGen2::getFirmwareName(fwname, len);
+     strncpy(fwname, this->loadedFirmwareName, len - 1);
+     fwname[len - 1] = '\0';
+     return true;
+diff -ru a/IntelBluetoothFirmware/USBDeviceController.cpp b/IntelBluetoothFirmware/USBDeviceController.cpp
+--- a/IntelBluetoothFirmware/USBDeviceController.cpp
++++ b/IntelBluetoothFirmware/USBDeviceController.cpp
+@@ -224,10 +224,14 @@
+             break;
+     }
+     
++    // Under the lock, so a completion that runs before the reader sleeps isn't lost.
+     InterruptResp *resp = (InterruptResp *)parameter;
++    IOLockLock(controller->_hciLock);
+     resp->status = status;
+     resp->dataLen = bytesTransferred;
++    resp->done = true;
+     IOLockWakeup(controller->_hciLock, controller, true);
++    IOLockUnlock(controller->_hciLock);
+ }
+ 
+ IOReturn USBDeviceController::
+@@ -251,9 +255,15 @@
+     
+     if (ret == kIOReturnSuccess) {
+         IOLockLock(_hciLock);
+-        if (IOLockSleepDeadline(_hciLock, this, deadline, THREAD_INTERRUPTIBLE) != THREAD_AWAKENED) {
++        while (!interrupResp.done) {
++            if (IOLockSleepDeadline(_hciLock, this, deadline, THREAD_UNINT) == THREAD_TIMED_OUT) {
++                break;
++            }
++        }
++        if (!interrupResp.done) {
+             IOLockUnlock(_hciLock);
+-            m_pInterruptReadPipe->abort();
++            // Wait for the aborted read: its completion writes to interrupResp, which is on this stack.
++            m_pInterruptReadPipe->abort(IOUSBHostIOSource::kAbortSynchronous);
+             XYLog("%s Timeout\n", __FUNCTION__);
+             return kIOReturnTimeout;
+         }
+diff -ru a/IntelBluetoothFirmware/USBDeviceController.hpp b/IntelBluetoothFirmware/USBDeviceController.hpp
+--- a/IntelBluetoothFirmware/USBDeviceController.hpp
++++ b/IntelBluetoothFirmware/USBDeviceController.hpp
+@@ -22,6 +22,7 @@
+ typedef struct {
+     int status;
+     uint32_t dataLen;
++    bool done;
+ } InterruptResp;
+ 
+ class USBDeviceController : public OSObject {

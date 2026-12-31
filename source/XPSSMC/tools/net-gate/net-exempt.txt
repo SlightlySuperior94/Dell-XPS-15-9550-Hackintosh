@@ -1,0 +1,9 @@
+# Scripts that run curl but stay on the system curl on purpose (check_netfetch.py --exempt): plain-HTTP diagnostics,
+# where measuring the system's own client is the point, and upstream scripts kept verbatim; dev-only Mac helpers.
+collect-boot-logs.command
+collect-ethernet-diag.command
+get.sh
+postinstall.sh
+get-wifi6-kexts.command
+# 1216v: installs net/ itself; "curl" appears only in a comment, it downloads nothing
+install-xps-extras.command

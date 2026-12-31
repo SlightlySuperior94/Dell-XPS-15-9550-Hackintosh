@@ -1,0 +1,23 @@
+# XPS 15 9550 Wi-Fi slot: M.2 2230, key E (PCIe x1 for Wi-Fi, USB 2.0 HS04 for Bluetooth). xps-wifi6, 16 Dec 2026.
+# Every card that physically fits is offered; nothing is greyed out, the support text says what works.
+# Factory: Killer 1535 (standard, no macOS driver) or Intel AC 8260 (option). The default (default 1) is the AX200, the
+# card the owner fitted on 22 Dec 2026: xps_wifi_fold.py sets the shipped config up for it.
+# Broadcom rows (brcm-1, 17 Dec): driver choices brcm (SimpleBCM) and brcmtb (WiFiTahoeBridge, 26 only); all rootless.
+# option	label	pci (vvvv:dddd[/ssss:ssss], comma list)	bt usb	family	default	works with (wlmode)	support text
+killer1535	Killer 1535 (QCA6174, factory)	168c:003e	0cf3:e300	qca	0	-	No Wi-Fi or Bluetooth in macOS: there is no Qualcomm Atheros driver for this chip on any release. Swap it for an Intel card.
+ac8260	Intel Dual Band Wireless-AC 8260 (factory option)	8086:24f3	8087:0a2b	iwm	0	standard,airdrop,eric	Wi-Fi and Bluetooth work. Wi-Fi 5, no AirDrop.
+ac7265	Intel Dual Band Wireless-AC 7265	8086:095a,8086:095b	8087:0a2a	iwm	0	standard,airdrop,eric	Wi-Fi and Bluetooth work. Wi-Fi 5, no AirDrop.
+ac8265	Intel Dual Band Wireless-AC 8265	8086:24fd	8087:0a2b	iwm	0	standard,airdrop,eric	Wi-Fi and Bluetooth work. Wi-Fi 5, no AirDrop.
+ac3165	Intel Dual Band Wireless-AC 3165	8086:3165,8086:3166	8087:0a2a	iwm	0	standard,airdrop,eric	Wi-Fi and Bluetooth work. Single antenna, slower than the 2x2 cards.
+ac3168	Intel Dual Band Wireless-AC 3168	8086:24fb	8087:0aa7	iwm	0	standard,airdrop,eric	Wi-Fi and Bluetooth work. Single antenna, slower than the 2x2 cards.
+ac9260	Intel Wireless-AC 9260	8086:2526	8087:0025	iwm	0	standard,airdrop,eric	Wi-Fi and Bluetooth work. Wi-Fi 5. AirDrop isn't in any released driver for this card yet.
+ax1650	Killer Wi-Fi 6 AX1650x / AX1650w	8086:2723/1a56:1651,8086:2723/1a56:1652	8087:0029	iwx	0	standard,airdrop,eric	AX200 inside. Wi-Fi 6 and Bluetooth work; AirDrop, Handoff and Instant Hotspot with the AirDrop driver.
+ax200	Intel Wi-Fi 6 AX200	8086:2723	8087:0029	iwx	1	standard,airdrop,eric	Wi-Fi 6 and Bluetooth work; AirDrop, Handoff and Instant Hotspot with the AirDrop driver.
+ax1675	Killer Wi-Fi 6E AX1675x / AX1675w	8086:2725/1a56:1671,8086:2725/1a56:1672	8087:0032	iwx	0	standard,airdrop,eric	AX210 inside. Same as the AX210.
+ax210	Intel Wi-Fi 6E AX210	8086:2725	8087:0032	iwx	0	standard,airdrop,eric	Wi-Fi 6 and Bluetooth work; AirDrop with the AirDrop driver. 6 GHz needs tri-band antennas; the 9550's are dual-band.
+be200	Intel Wi-Fi 7 BE200	8086:272b	8087:0036	be	0	eric	Wi-Fi only with the Experimental driver (its main target card). Untested in a 6th-gen laptop; Intel's Windows driver refuses older platforms. Bluetooth needs a newer IntelBluetoothFirmware than this EFI has.
+cnvi	Intel CNVi card (AX201, AX211, AX101, 9560, 9461/9462, Killer i/s models)	-	-	cnvi	0	-	Fits, but can't work in this laptop: these cards need a CNVi chipset (Intel 300-series or newer) and the 9550 has an HM170.
+bcm94360ng	Broadcom BCM94360NG	14e4:43a0	-	brcm	0	brcm,brcmtb	Wi-Fi, Bluetooth and AirDrop. macOS 12-13: Apple's own driver. macOS 14, 15 and 26: the Broadcom driver (SimpleBCM, rootless, AirDrop; the same chip as the BCM94360CD its author uses). 26 also has the Broadcom alternative (WiFiTahoeBridge). Bluetooth: BrcmPatchRAM3.
+dw1560	Dell DW1560 (Broadcom BCM94352Z)	14e4:43b1	0a5c:216f	brcm	0	brcm,brcmtb	Wi-Fi, Bluetooth and AirDrop. macOS 12-13: Apple's driver through AirportBrcmFixup. macOS 14, 15 and 26: the Broadcom driver (SimpleBCM + AirportBrcmFixup, rootless; BCM4352 untested with SimpleBCM). Bluetooth: BrcmPatchRAM3 (BCM20702).
+dw1820a	Dell DW1820A / BCM94350ZAE (Broadcom BCM4350)	14e4:43a3	0a5c:6412	brcm	0	brcm,brcmtb	Wi-Fi and Bluetooth. AirportBrcmFixup turns ASPM off for this card (needed). macOS 12-13: Apple's driver. macOS 14, 15 and 26: the Broadcom driver (SimpleBCM, rootless, untested on BCM4350; this chip is the least reliable Broadcom). Bluetooth: BrcmPatchRAM3.
+dw1830	Dell DW1830 (Broadcom BCM943602BAED, 3x3)	14e4:43ba	-	brcm	0	brcm,brcmtb	Wi-Fi, Bluetooth and AirDrop. macOS 12-13: Apple's own driver. macOS 14, 15 and 26: the Broadcom driver (SimpleBCM, rootless; BCM43602 untested with SimpleBCM, proven with OCLP root patches). The 9550 has two antennas, so the third chain stays unused. Bluetooth: BrcmPatchRAM3.

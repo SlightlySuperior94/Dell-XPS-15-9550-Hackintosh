@@ -1,0 +1,22 @@
+Wi-Fi and Bluetooth drivers in this folder: where they come from and what was changed
+
+ForbiddenItlwm_Sequoia, ForbiddenItlwm_Tahoe: ForbiddenItlwm 0.7.0-beta.4 as released. GPL-2.0 (LICENSE-ForbiddenItlwm-GPL2)
+ForbiddenItlwm_Tahoe_xps1: the same version + forbidden-xps1.patch
+ForbiddenItlwm_Tahoe_xps2: tag v0.8.0-alpha.2 (commit 320e624) + forbidden-xps2.patch
+  https://github.com/retropineaple/ForbiddenItlwm
+BTLEAdvFixup_Sequoia: BTLEAdvFixup 0.9.13 as released with ForbiddenItlwm. GPL-3.0 (LICENSE-BTLEAdvFixup-GPL3)
+BTLEAdvFixup_Tahoe, BTLEAdvFixup_Tahoe_xps1: folder BTLEAdvFixup of ForbiddenItlwm v0.8.0-alpha.2 (320e624) + btleadv-xps.patch
+EricItlwm_Sequoia, EricItlwm_Tahoe: Eric-AirportItlwm, tag FIX31-20261109, as released. GPL-2.0
+  https://github.com/Ersiter/Eric-AirportItlwm
+BlueToolFixup_Eric: Eric-BlueToolFixup 2.8.1, as released. GPL-2.0
+  https://github.com/Ersiter/Eric-BlueToolFixup
+IntelBluetoothFirmware_254: IntelBluetoothFirmware 2.5.4 (commit 9c305e2) + intelbluetooth-xps.patch. GPL-3.0
+IntelBTPatcher_254: IntelBTPatcher 2.5.4 from the same place, as released
+  https://github.com/lshbluesky/IntelBluetoothFirmware (from https://github.com/OpenIntelWireless/IntelBluetoothFirmware)
+AirportBrcmFixup 2.2.2: https://github.com/acidanthera/AirportBrcmFixup  BSD-3-Clause
+BrcmPatchRAM3, BrcmBluetoothInjector, BrcmFirmwareData 2.7.3: https://github.com/acidanthera/BrcmPatchRAM  GPL-2.0
+Intel's Wi-Fi firmware inside the Intel drivers: LICENSE-iwlwifi-firmware
+
+Not here, because their makers' files can't be passed on by us: Apple's IOSkywalkFamily, IO80211FamilyLegacy and
+AirPortBrcmNIC, and SimpleBCM. Only Broadcom cards on macOS 14 and later need them.
+PINS.sha256 has the checksum of every driver file; the build stops when one is different.

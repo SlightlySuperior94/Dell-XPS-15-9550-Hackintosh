@@ -1,0 +1,22 @@
+Older macOS drivers in this folder: where they come from
+
+airport-older.txz: the eight AirportItlwm.kext builds of itlwm 2.3.0 (OpenIntelWireless), as released, only renamed to
+AirportItlwm_<macOS>.kext. Nothing in them is changed. SHA256.txt has the checksum of every file.
+  Release and source code: https://github.com/OpenIntelWireless/itlwm/releases/tag/v2.3.0
+  Licence: GPL-2.0 (LICENSE-itlwm-GPL-2.0.txt)
+  Release files (SHA-256):
+    0d89fe4f515023a81cea16bbc3540d2ceb2d0dc312cc6f1050038e47fea31fdc  AirportItlwm_v2.3.0_stable_BigSur.kext.zip
+    68ce60fa7c1f625ba3d07e8ad1b36798e6fffe076f7d0cd021db39b09367d7fb  AirportItlwm_v2.3.0_stable_Catalina.kext.zip
+    2d30b4ae53a99716f532af81f5a5d54ad5259e9f11933607bb8e6379289cafcd  AirportItlwm_v2.3.0_stable_HighSierra.kext.zip
+    7abdcfce6052665173635bc895d51eebebc21093c32c7d0099725c7c60497634  AirportItlwm_v2.3.0_stable_Mojave.kext.zip
+    da4a7468bb92fbe873513e0cd0d037d367f65051339d73b726d4c40b6167f923  AirportItlwm_v2.3.0_stable_Monterey.kext.zip
+    d795fc5844e9126f4327c4be5ceae9297ebf8a0977377a28c4a24346643609bb  AirportItlwm_v2.3.0_stable_Sonoma14.0.kext.zip
+    7ef12a8037eb9bc795828c348f4fa0728b8ade57aa0984b037816ef91c2d5119  AirportItlwm_v2.3.0_stable_Sonoma14.4.kext.zip
+    7ea19307ef9ae08991d911e6f1de59e682444e21dbcd6342b5e0a037f19c860e  AirportItlwm_v2.3.0_stable_Ventura.kext.zip
+
+IntelBluetoothInjector.kext: from IntelBluetoothFirmware (OpenIntelWireless), as released. It has no code, only an Info.plist.
+  Release and source code: https://github.com/OpenIntelWireless/IntelBluetoothFirmware/releases
+  Licence: GPL-3.0 (LICENSE-IntelBluetoothFirmware-GPL-3.0.txt)
+
+XPSSMC_1013.kext and RealtekCardReader_1013.kext are this project's own builds of the same sources as XPSSMC.kext and
+RealtekCardReader.kext, for macOS 10.13 and 10.14.

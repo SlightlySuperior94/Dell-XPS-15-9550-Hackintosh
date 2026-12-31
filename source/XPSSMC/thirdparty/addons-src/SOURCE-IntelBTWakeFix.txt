@@ -1,0 +1,6 @@
+IntelBTWakeFix 0.4.0, MIT (LICENSE-IntelBTWakeFix.txt). A test add-on of Install XPS EFI, off until it is picked.
+  https://github.com/brkbrlz16/IntelBTWakeFix  commit de734e8 (26 Dec 2026)
+  source archive of that commit: sha256 f348e87393c604e01d9e6075e4cb7e8c985cded1bc3b5e5f4a838ac7533472b5
+Its author publishes no built kext, so build-xps.command builds it from these four files, unchanged, with the switches of the
+author's own Makefile and MacKernelSDK. Left out of the copy here: README.md, Makefile, Tests/, .github/.
+Install XPS EFI always adds the boot-arg -ibtnoreenum with it (no reset of the Bluetooth card after a start).

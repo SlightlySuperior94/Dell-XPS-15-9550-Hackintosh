@@ -1,0 +1,23 @@
+{
+ "runner": {
+  "cmdOut": "the runner",
+  "runQuiet": "the runner",
+  "efiBoot": "the runner (diskutil)",
+  "mntOf": "the runner (/sbin/mount)"
+ },
+ "bg": {
+  "storageFetch": "bgWork job 2",
+  "wifiFetch": "bgWork job 3",
+  "hiberFetch": "bgWork job 4",
+  "gfxEdit": "bgWork job 6 (gfxp1b: Graphics switches, root efi script)",
+  "htCheck": "bgWork job 7 (Test Hibernation: check)",
+  "camfOpen": "cam_feed.h: runs in its own thread only (camfThread): opens Camera Preview.app"
+ },
+ "bg_entry": {
+  "bgWork": "performSelectorInBackground: target",
+  "camfThread": "cam_feed.h: pthread_create target"
+ },
+ "action_only": {
+  "efiStateSync": "Mount EFI action"
+ }
+}

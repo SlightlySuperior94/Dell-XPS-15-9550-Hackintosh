@@ -1,0 +1,5 @@
+netfetch 2 (30 Dec 2026)
+curl 8.24.0         https://curl.se/download/curl-8.24.0.tar.xz  sha256 fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174 (GPG: Daniel Stenberg 27EDEAF22F3ABCEB50DB9A125CC908FDB71E12C2, good)
+mbedTLS 3.6.8 LTS   github.com/Mbed-TLS/mbedtls release mbedtls-3.6.8.tar.bz2  sha256 bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b (matches the release's sum file)
+cacert.pem          curl.se/ca/cacert.pem                       sha256 e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12 (matches cacert.pem.sha256), Mozilla data of 3 Dec 2026
+Apple roots         Apple Root CA (sha256 B0B1730E...F024), G2 (C2B9B042...A050), G3 (63343ABF...9179)

@@ -1,0 +1,253 @@
+diff --git a/BTLEAdvFixup/BTLEAdvPatches.hpp b/BTLEAdvFixup/BTLEAdvPatches.hpp
+index b952544..a6ef68a 100644
+--- a/BTLEAdvFixup/BTLEAdvPatches.hpp
++++ b/BTLEAdvFixup/BTLEAdvPatches.hpp
+@@ -108,6 +108,43 @@ static const uint8_t extendedConnectionFind2674[] = { 0x0f,0xb6,0xbd,0x5e,0xff,0
+ static const uint8_t extendedConnectionReplace2674[] = { 0xbf,0x01,0x00,0x00,0x00,0x90,0x90,0xe8,0x6f,0x9d,0xcf,0xff };
+ static_assert(sizeof(randomAddressFind2674) == sizeof(randomAddressReplace2674), "patch size");
+ static_assert(sizeof(extendedConnectionFind2674) == sizeof(extendedConnectionReplace2674), "patch size");
++// Bluetooth after sleep (XPS build). This laptop's USB port loses power in every sleep, so the controller goes away and
++// comes back as a new USB device. bluetoothd's DeviceNotificationCB (26.7.4: 0x1000eecc3) then drops the old device,
++// finds the new one and never opens it: commands fail until something restarts bluetoothd (Bluetooth off and on ends in
++// its crash). Apple closes and reopens the port only for a hibernation-like sleep, or exits. This makes the callback
++// exit too, after its own clean-up of the active device and a wait of 3 s: sleep(3); exit(1). Without the wait a new
++// bluetoothd could open the chip while its firmware was still loading, and hung for 16 s until its own watchdog ended it
++// (24 Dec 04:00 and 13:08). Opened 1.8 s or more after the chip returned, it worked (05:46, 06:15, 15:01).
++// The room for it is the code that only logs the device ("Active device removed"); that is jumped over. Status 1: launchd starts bluetoothd again at once (KeepAlive SuccessfulExit
++// false). A device bluetoothd released itself takes the "Already removed" path above and is not affected.
++// 26.7.4 (25G429) and 26.7.5 (25G450) carry the same bluetoothd: once, file offset 0xeed0e. -btleadvnowake turns it off.
++static const uint8_t wakeRestartFind2674[] = {
++    0x48,0x85,0xdb,0x74,0x12,0x48,0x8b,0x73,0x08,0x48,0x8d,0x3d,0x9e,0xe7,0x81,0x00,
++    0x31,0xc0,0xe8,0x6e,0x11,0x16,0x00,0x48,0x8d,0x3d,0xf4,0x58,0xa3,0x00,0xe8,0x3f,
++    0x08,0x79,0x00,0x8b,0x05,0xe1,0x58,0xa3,0x00,0x85,0xc0,0x7e,0x65,0x48,0x8d,0x0d,
++    0x8e,0x58,0xa3,0x00,0x31,0xd2,0x48,0x8d,0x35,0x75,0x58,0xa3,0x00,0x31,0xff,0x48,
++    0x39,0x5c,0xfe,0x08,0x74,0x05,0x48,0xff,0xc7,0xeb,0x38,0x48,0xc7,0x44,0xfe,0x08,
++    0x00,0x00,0x00,0x00,0x48,0xff,0xc7,0x4c,0x63,0xc0,0x41,0x8d,0x40,0xff,0x4c,0x39,
++    0xc7,0x7d,0x1a,0x41,0x89,0xc0,0x49,0x01,0xd0,0x45,0x31,0xc9,0x4e,0x8b,0x14,0xc9,
++    0x4e,0x89,0x54,0xc9,0xf8,0x49,0xff,0xc1,0x4d,0x39,0xc8,0x75,0xef,0x89,0x05,0x87,
++    0x58,0xa3,0x00,0x4c,0x63,0xc0,0x48,0xff,0xca,0x48,0x83,0xc1,0x08,0x4c,0x39,0xc7,
++    0x7c,0xad,0x48,0x8d,0x3d,0xb9,0x58,0xa3,0x00,0xe8,0x8e,0x07,0x79,0x00,0x48,0x8d,
++    0x3d,0x6d,0x58,0xa3,0x00,0xe8,0xc4,0x07,0x79,0x00,0x48,0x89,0xdf,0xe8,0x2d,0x00,
++    0x00,0x00,0x48,0x8d,0x3d,0x1e,0xe7,0x81,0x00,0xeb,0x17 };
++static const uint8_t wakeRestartReplace2674[] = {
++    0xeb,0x15,0x6a,0x03,0x5f,0xe8,0xe2,0x08,0x79,0x00,0x6a,0x01,0x5f,0xe8,0xb6,0x02,
++    0x79,0x00,0x90,0x90,0x90,0x90,0x90,0x48,0x8d,0x3d,0xf4,0x58,0xa3,0x00,0xe8,0x3f,
++    0x08,0x79,0x00,0x8b,0x05,0xe1,0x58,0xa3,0x00,0x85,0xc0,0x7e,0x65,0x48,0x8d,0x0d,
++    0x8e,0x58,0xa3,0x00,0x31,0xd2,0x48,0x8d,0x35,0x75,0x58,0xa3,0x00,0x31,0xff,0x48,
++    0x39,0x5c,0xfe,0x08,0x74,0x05,0x48,0xff,0xc7,0xeb,0x38,0x48,0xc7,0x44,0xfe,0x08,
++    0x00,0x00,0x00,0x00,0x48,0xff,0xc7,0x4c,0x63,0xc0,0x41,0x8d,0x40,0xff,0x4c,0x39,
++    0xc7,0x7d,0x1a,0x41,0x89,0xc0,0x49,0x01,0xd0,0x45,0x31,0xc9,0x4e,0x8b,0x14,0xc9,
++    0x4e,0x89,0x54,0xc9,0xf8,0x49,0xff,0xc1,0x4d,0x39,0xc8,0x75,0xef,0x89,0x05,0x87,
++    0x58,0xa3,0x00,0x4c,0x63,0xc0,0x48,0xff,0xca,0x48,0x83,0xc1,0x08,0x4c,0x39,0xc7,
++    0x7c,0xad,0x48,0x8d,0x3d,0xb9,0x58,0xa3,0x00,0xe8,0x8e,0x07,0x79,0x00,0x48,0x8d,
++    0x3d,0x6d,0x58,0xa3,0x00,0xe8,0xc4,0x07,0x79,0x00,0x48,0x89,0xdf,0xe8,0x2d,0x00,
++    0x00,0x00,0xe9,0x4b,0xff,0xff,0xff,0x90,0x90,0x90,0x90 };
++static_assert(sizeof(wakeRestartFind2674) == sizeof(wakeRestartReplace2674), "patch size");
+ // How many advertising sets bluetoothd uses (maxAdvHandles, copied into gNumOfAdvHandles) comes from a controller
+ // query that returns 0 for chipset 0 (26.7.1: 0x100357a9c, "test r14d,r14d; je" on the chipset at +0x334). A fresh
+ // bluetoothd sets up its stack while the chipset still reads 1, so it gets 4 sets. It marks the Intel controller as
+@@ -558,7 +595,7 @@ static_assert(sizeof(advertisingSetsFind) == sizeof(advertisingSetsReplace), "pa
+ // dupFilter ones are applied only with -btleadvnodupfilter (experimental), localKeys ones only with
+ // -btleadvlocalkeys, irkList ones only with -btleadvirklist (both experimental).
+ struct Patch { const uint8_t *find; const uint8_t *replace; size_t size; bool scanningOnly; bool dupFilter;
+-               bool localKeys; bool irkList = false; };
++               bool localKeys; bool irkList = false; bool wakeRestart = false; };
+ #define BTLEADV_PATCH(f, r, scan) Patch{f, r, sizeof(f), scan, false, false}
+ #define BTLEADV_IRK(f, r) Patch{f, r, sizeof(f), false, false, false, true}
+ static const Patch kPatches[] = {
+@@ -576,6 +613,7 @@ static const Patch kPatches[] = {
+     BTLEADV_PATCH(extendedConnectionFind2672, extendedConnectionReplace2672, false),
+     BTLEADV_PATCH(randomAddressFind2674, randomAddressReplace2674, false),
+     BTLEADV_PATCH(extendedConnectionFind2674, extendedConnectionReplace2674, false),
++    Patch{wakeRestartFind2674, wakeRestartReplace2674, sizeof(wakeRestartFind2674), false, false, false, false, true},
+     Patch{localKeysFind, localKeysReplace, sizeof(localKeysFind), false, false, true},   // every Tahoe build
+     BTLEADV_IRK(irkAddFind2671, irkAddReplace2671),
+     BTLEADV_IRK(irkRemoveFind2671, irkRemoveReplace2671),
+diff --git a/BTLEAdvFixup/kern_start.cpp b/BTLEAdvFixup/kern_start.cpp
+index b61c44d..abf96ba 100644
+--- a/BTLEAdvFixup/kern_start.cpp
++++ b/BTLEAdvFixup/kern_start.cpp
+@@ -24,6 +24,8 @@
+ #include "BTLEAdvSwIrk.hpp"
+ #include "BTLEAdvInquiry.hpp"
+ 
++extern "C" const char version[];   // the kernel's version string (libkern/version.h clashes with Lilu's kern_util.hpp)
++
+ // Patches bluetoothd's pages as they're validated, the same way BlueToolFixup does.
+ // Lilu's onProcLoad route was tried first and didn't apply to this process.
+ static mach_vm_address_t orig_cs_validate {};
+@@ -37,6 +39,10 @@ static bool patchDuplicateFilter {};
+ // localKeysPages counts the bluetoothd pages that got the patch (BTLEAdvLocalKeys).
+ static bool patchLocalKeys {};
+ static uint32_t localKeysPages {};
++// XPS build, on by default, -btleadvnowake turns it off: bluetoothd restarts itself when its controller was taken away by a
++// sleep (BTLEAdvPatches.hpp wakeRestart). BTLEAdvWakeRestart counts the pages that got the patch, 0 = not this bluetoothd.
++static bool patchWakeRestart {};
++static uint32_t wakeRestartPages {};
+ // Experimental, off by default: -btleadvirklist gives the controller the paired devices' IRKs (BTLEAdvIrk.hpp).
+ // irkPages counts bluetoothd pages patched with the irkList set (BTLEAdvIrkPatches, 0: this bluetoothd isn't one it
+ // knows). The translation state is atomic: written by the command thread, read on the USB workloop.
+@@ -68,6 +74,28 @@ static vnode_t bluetoothdVnode {};
+ static uint32_t bluetoothdVid {};
+ static thread_call_t publishCall {};
+ 
++// XPS build: bluetoothd is patched only on macOS builds whose bytes the patterns were checked against, so an unknown build
++// is left whole, never half patched. The kernel's own version string is compared at start. kern.osversion can still be
++// empty then, so it is compared at bluetoothd's first page, read straight from the kernel's variable (no call, no lock),
++// and that answer is kept for the whole boot. -itlawdlanybuild, the driver's own test flag, skips both.
++static constexpr struct { const char *osBuild, *kernel; } kCheckedBuilds[] = {
++    {"25G229", "xnu-12377.161.15.700.19~2/RELEASE_X86_64"},   // 26.7
++    {"25G241", "xnu-12377.161.15.700.19~2/RELEASE_X86_64"},   // 26.7.1
++    {"25G332", "xnu-12377.161.15.701.48~2/RELEASE_X86_64"},   // 26.7.2
++    {"25G342", "xnu-12377.161.15.701.48~2/RELEASE_X86_64"},   // 26.7.3
++    {"25G429", "xnu-12377.161.15.702.20~3/RELEASE_X86_64"},   // 26.7.4
++    {"25G450", "xnu-12377.161.15.702.20~3/RELEASE_X86_64"},   // 26.7.5: kernel, all 204 boot kexts and bluetoothd are 26.7.4's
++};
++static bool buildListed(const char *kernel, const char *osBuild) {
++    for (const auto &b : kCheckedBuilds)
++        if (strstr(kernel, b.kernel) && (!osBuild || !osBuild[0] || strcmp(osBuild, b.osBuild) == 0))
++            return true;
++    return false;
++}
++static bool anyBuild {}, kernelListed {};
++static const char *kernelOsVersion {};      // the kernel's osversion[], null when its symbol isn't found
++static uint32_t pagePatching {};            // 0 not decided, 1 on, 2 off: this macOS build isn't listed
++
+ static void patched_cs_validate_page(vnode_t vp, memory_object_t pager, memory_object_offset_t page_offset,
+                                      const void *data, int *validated_p, int *tainted_p, int *nx_p) {
+     char path[PATH_MAX];
+@@ -76,6 +104,20 @@ static void patched_cs_validate_page(vnode_t vp, memory_object_t pager, memory_o
+         FunctionCast(patched_cs_validate_page, orig_cs_validate)(vp, pager, page_offset, data, validated_p, tainted_p, nx_p);
+         return;
+     }
++    uint32_t decided = __atomic_load_n(&pagePatching, __ATOMIC_ACQUIRE);
++    if (UNLIKELY(!decided)) {
++        const bool known = kernelOsVersion && kernelOsVersion[0];   // build number not readable: off, not a guess
++        const uint32_t now = anyBuild || (kernelListed && known && buildListed(version, kernelOsVersion)) ? 1 : 2;
++        if (__atomic_compare_exchange_n(&pagePatching, &decided, now, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
++            decided = now;
++            if (publishCall)
++                thread_call_enter(publishCall);
++        }
++    }
++    if (decided != 1) {
++        FunctionCast(patched_cs_validate_page, orig_cs_validate)(vp, pager, page_offset, data, validated_p, tainted_p, nx_p);
++        return;
++    }
+     // The page as it came from disk, before any hook in the chain changes it.
+     const bool keep = data && patchedPages && pageScratch && pagesLock;
+     // A page validated again while it still holds its patches (#62, "Code Signature Invalid"): it gets its original
+@@ -97,10 +139,13 @@ static void patched_cs_validate_page(vnode_t vp, memory_object_t pager, memory_o
+         for (const auto &patch : BTLEAdv::kPatches)
+             if ((!patch.scanningOnly || patchScanning) && (!patch.dupFilter || patchDuplicateFilter) &&
+                 (!patch.localKeys || patchLocalKeys) && (!patch.irkList || patchIrkList) &&
++                (!patch.wakeRestart || patchWakeRestart) &&
+                 KernelPatcher::findAndReplace(const_cast<void *>(data), PAGE_SIZE, patch.find, patch.size,
+                                               patch.replace, patch.size)) {
+                 if (patch.localKeys)
+                     __atomic_add_fetch(&localKeysPages, 1, __ATOMIC_RELAXED);
++                if (patch.wakeRestart)
++                    __atomic_add_fetch(&wakeRestartPages, 1, __ATOMIC_RELAXED);
+                 if (patch.irkList)
+                     __atomic_add_fetch(&irkPages, 1, __ATOMIC_RELAXED);
+             }
+@@ -270,10 +315,13 @@ static void publishVerify(thread_call_param_t, thread_call_param_t) {
+     full = patchedPages->full;
+     IOLockUnlock(pagesLock);
+     noteHook("BTLEAdvPatchedPages", count);
++    noteHook("BTLEAdvPagePatching", __atomic_load_n(&pagePatching, __ATOMIC_ACQUIRE));
+     noteHook("BTLEAdvPatchedPagesFull", full);
+     noteHook("BTLEAdvVerifyRescues", __atomic_load_n(&verifyRescues, __ATOMIC_RELAXED));
+     noteHook("BTLEAdvVerifyRevalidations", __atomic_load_n(&revalidations, __ATOMIC_RELAXED));
+     noteHook("BTLEAdvVerifyRescueFailures", __atomic_load_n(&verifyRescueFailures, __ATOMIC_RELAXED));
++    if (patchWakeRestart)
++        noteHook("BTLEAdvWakeRestart", __atomic_load_n(&wakeRestartPages, __ATOMIC_RELAXED));
+     if (patchLocalKeys)
+         noteHook("BTLEAdvLocalKeys", __atomic_load_n(&localKeysPages, __ATOMIC_RELAXED));
+     if (patchIrkList) {
+@@ -1391,6 +1439,38 @@ static const char *bootargOff[] = {"-btleadvoff"};
+ static const char *bootargDebug[] = {"-btleadvdbg"};
+ static const char *bootargBeta[] = {"-btleadvbeta"};
+ 
++// USB idle suspend for the Intel controller, from IntelBTPatcher 2.5.4 (lshbluesky/IntelBluetoothFirmware, GPLv3), which
++// can't load beside this kext. macOS sets no idle policy on a USB controller, so the port never suspends. It takes effect
++// only with IntelBluetoothFirmware 2.5.4; older ones keep the device powered. ibtidle=<ms> sets the wait, 0 turns it off.
++#ifdef BTLEADV_IDLE
++static uint32_t idleTimeoutMs = 2000;
++#else
++static uint32_t idleTimeoutMs = 0;   // off: the plain build adds no USB idle policy
++#endif
++using t_set_idle = IOReturn (*)(void *, uint32_t);
++static t_set_idle interfaceSetIdle {}, pipeSetIdle {};
++static mach_vm_address_t orig_copy_pipe {};
++static void *patched_copy_pipe(IOService *that, uint8_t address) {
++    void *pipe = FunctionCast(patched_copy_pipe, orig_copy_pipe)(that, address);
++    IOService *device = pipe ? that->getProvider() : nullptr;
++    if (!device || !isIntelBluetooth(device))
++        return pipe;
++    // Not while IntelBluetoothFirmware still downloads the firmware: it sets FirmwareLoaded when done.
++    auto *loaded = OSDynamicCast(OSBoolean, device->getProperty("FirmwareLoaded"));
++    if (!loaded || !loaded->isTrue())
++        return pipe;
++    // Event (0x81) and ACL (0x82) IN pipes of interface 0 always have a read waiting, so they need a policy as well.
++    // The controller wakes the port itself when it has data.
++    const IOReturn interfaceResult = interfaceSetIdle(that, idleTimeoutMs);
++    IOReturn pipeResult = kIOReturnSuccess;
++    auto *number = OSDynamicCast(OSNumber, that->getProperty("bInterfaceNumber"));
++    if ((address == 0x81 || address == 0x82) && number && number->unsigned32BitValue() == 0)
++        pipeResult = pipeSetIdle(pipe, idleTimeoutMs);
++    if (interfaceResult == kIOReturnSuccess && pipeResult == kIOReturnSuccess)
++        that->setProperty("IdlePolicyMs", idleTimeoutMs, 32);
++    return pipe;
++}
++
+ PluginConfiguration ADDPR(config) {
+     xStringify(PRODUCT_NAME),
+     parseModuleVersion(xStringify(MODULE_VERSION)),
+@@ -1425,6 +1505,10 @@ PluginConfiguration ADDPR(config) {
+         patchSwIrk = patchIrkList && checkKernelArgument("-btleadvswirk");
+         if (patchSwIrk)
+             noteHook("BTLEAdvSwIrkEnabled", 1);
++        patchWakeRestart = !checkKernelArgument("-btleadvnowake");
++#ifdef BTLEADV_IDLE
++        PE_parse_boot_argn("ibtidle", &idleTimeoutMs, sizeof(idleTimeoutMs));
++#endif
+         {
+             uint32_t sched = 0;
+             advLogOn = checkKernelArgument("-btleadvlog") ||
+@@ -1462,6 +1546,14 @@ PluginConfiguration ADDPR(config) {
+             // Before anything else: the Boot KC's symbols are only sure to be there this early (#121).
+             if (apfsHookWanted)
+                 findApfsVerify();
++            kernelOsVersion = reinterpret_cast<const char *>(patcher.solveSymbol(KernelPatcher::KernelID, "_osversion"));
++            patcher.clearError();
++            anyBuild = checkKernelArgument("-itlawdlanybuild");
++            kernelListed = buildListed(version, nullptr);
++            if (!kernelListed && !anyBuild)
++                SYSLOG("btleadv", "this macOS build isn't on the checked list: bluetoothd is left as it is");
++            noteHook("BTLEAdvKernelListed", kernelListed);
++            noteHook("BTLEAdvOsVersionFound", kernelOsVersion != nullptr);
+             KernelPatcher::RouteRequest route("_cs_validate_page", patched_cs_validate_page, orig_cs_validate);
+             if (!patcher.routeMultipleLong(KernelPatcher::KernelID, &route, 1))
+                 SYSLOG("btleadv", "failed to route cs validation");
+@@ -1588,6 +1680,20 @@ PluginConfiguration ADDPR(config) {
+                 patcher.clearError();
+             if (!configRouted && !initRouted)
+                 SYSLOG("btleadv", "failed to route pipe creation");
++            if (idleTimeoutMs) {
++                interfaceSetIdle = reinterpret_cast<t_set_idle>(
++                    patcher.solveSymbol(index, "__ZN18IOUSBHostInterface13setIdlePolicyEj", address, size));
++                pipeSetIdle = reinterpret_cast<t_set_idle>(
++                    patcher.solveSymbol(index, "__ZN13IOUSBHostPipe13setIdlePolicyEj", address, size));
++                patcher.clearError();
++                KernelPatcher::RouteRequest copyRoute("__ZN18IOUSBHostInterface8copyPipeEh", patched_copy_pipe, orig_copy_pipe);
++                const bool idleRouted = interfaceSetIdle && pipeSetIdle && patcher.routeMultiple(index, &copyRoute, 1, address, size);
++                if (!idleRouted) {
++                    SYSLOG("btleadv", "no USB idle suspend: a USB function was not found");
++                    patcher.clearError();
++                }
++                noteHook("BTLEAdvIdleMs", idleRouted ? idleTimeoutMs : 0);
++            }
+             noteHook("BTLEAdvPipeHooks", (configRouted ? 1U : 0U) | (initRouted ? 2U : 0U) | (ioRouted ? 4U : 0U));
+         });
+     }

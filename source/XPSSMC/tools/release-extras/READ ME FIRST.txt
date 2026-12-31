@@ -1,0 +1,33 @@
+Dell XPS 15 9550 Hackintosh: OpenCore EFI and apps for macOS 26 Tahoe and macOS 15 Sequoia
+The full guide with every step, and help: https://github.com/SlightlySuperior94/Dell-XPS-15-9550-Hackintosh
+
+For the XPS 15 9550 only. Back up what is on the laptop first. You do this at your own risk.
+Made with an Intel AX200 Wi-Fi card. Dell's own Broadcom card has no Wi-Fi on macOS 14 and later without extra files.
+
+1. You have this folder unpacked.
+
+2. Finish the EFI. It has no serial numbers, and some parts are missing that we may not pass on.
+   On any Mac, open Terminal, type   bash   and a space, drag "Finish My EFI.command" into the window and press Return.
+   Then type the new serial number in at https://checkcoverage.apple.com : "not valid" is what you want to see.
+   Without a Mac: see "Without a Mac" in the install guide on GitHub.
+
+3. BIOS (F2 at the Dell logo): SATA Operation AHCI, Secure Boot off, Fastboot Thorough, Thunderbolt security "No Security".
+
+4. Open "USB Installer Maker" and make a macOS stick. It erases the stick and asks before it does.
+
+5. Start from the stick (F12 at the Dell logo) and install macOS. Erasing the SSD deletes everything on it.
+
+6. In macOS on the laptop, copy the finished EFI folder to the EFI partition of the laptop's own drive. In Terminal:
+      diskutil list internal            (find the line "EFI EFI", for example disk0s1)
+      sudo diskutil mount disk0s1
+   If the volume already has a folder EFI with Microsoft in it, copy only OC and BOOT into that folder.
+
+7. Open Extras > Install XPS EFI and pick your options. Set your country beside Wi-Fi. It saves the old EFI first.
+
+BEFORE EVERY macOS UPDATE: pick the Standard Wi-Fi driver in Install XPS EFI, install and restart. Then update.
+Afterwards pick AirDrop again.
+
+If the laptop doesn't start any more: start from the stick, open Install XPS EFI and use Put Back.
+
+CREDITS.txt says who made what. The folder Licences has the licences.
+README-XPSSMC.txt is the technical history of the project.

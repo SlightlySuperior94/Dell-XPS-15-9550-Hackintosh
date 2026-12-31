@@ -1,0 +1,35 @@
+#!/bin/sh
+# netfetch openssl wrapper: everything goes to /usr/bin/openssl, except a SHA-2 digest the system OpenSSL lacks
+# (0.9.7 on 10.4 / 10.5): "openssl dgst -sha256 [-binary] [file...]" and "openssl sha256 [file]" then use nfhash,
+# with OpenSSL's own output form ("SHA256(stdin)= <hex>").
+s=${NF_SYS_OPENSSL:-/usr/bin/openssl}   # (NF_SYS_OPENSSL: test hook)
+alg=
+case $1 in
+	dgst) case $2 in -sha224|-sha256|-sha384|-sha512) alg=${2#-} ;; esac ;;
+	sha224|sha256|sha384|sha512) alg=$1 ;;
+esac
+if [ -z "$alg" ] || printf '' | "$s" dgst "-$alg" >/dev/null 2>&1; then exec "$s" "$@"; fi
+d=${NETFETCH_DIR:-$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)}
+h=$NF_HASH
+[ -n "$h" ] || { case $(uname -r 2>/dev/null) in [89].*|1[0-8].*) h="$d/nfhash-i386" ;; *) h="$d/nfhash-x86_64" ;; esac; }
+[ "$1" = dgst ] && shift
+shift
+raw=0
+while [ $# -gt 0 ]; do
+	case $1 in
+		-binary) raw=1; shift ;;
+		-hex) shift ;;
+		-*) exec "$s" dgst "-$alg" "$@" ;;   # anything else: let the system say what it says
+		*) break ;;
+	esac
+done
+U=$(echo "$alg" | tr 'a-z' 'A-Z')
+if [ $raw = 1 ]; then exec "$h" "$alg" -b "${1:--}"; fi
+[ $# -gt 0 ] || set -- -
+rc=0
+for f in "$@"; do
+	x=$("$h" "$alg" "$f") || { rc=1; continue; }
+	n=$f; [ "$f" = - ] && n=stdin
+	echo "$U($n)= ${x%% *}"
+done
+exit $rc

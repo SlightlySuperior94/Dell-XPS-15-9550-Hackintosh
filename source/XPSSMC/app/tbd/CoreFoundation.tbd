@@ -1,0 +1,15 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ x86_64-macos ]
+install-name:    '/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation'
+current-version: 550.43
+compatibility-version: 150
+exports:
+  - targets:     [ x86_64-macos ]
+    symbols:     [ _CFMachPortInvalidate, _CFDictionaryCreate, _CFDictionaryGetCount, _CFURLCreateWithFileSystemPath, _kCFTypeDictionaryKeyCallBacks, _kCFTypeDictionaryValueCallBacks, _kCFPreferencesCurrentUser, _CFBooleanGetTypeID, _CFBooleanGetValue, _CFDataGetBytePtr, _CFDataGetLength, _CFDataGetTypeID,
+                   _CFDictionaryGetTypeID, _CFDictionaryGetValue, _CFGetTypeID, _CFNumberGetTypeID, _CFNumberGetValue,
+                   _CFNumberCreate, _CFRelease, _CFRetain, _CFStringCreateWithCString, _CFStringGetCString,
+                   _CFStringGetTypeID, _kCFBooleanFalse, _kCFBooleanTrue, _CFRunLoopGetMain, _kCFRunLoopCommonModes,
+                   _CFAbsoluteTimeGetCurrent, _CFRunLoopTimerCreate, _CFRunLoopAddTimer, _CFRunLoopAddSource, _CFArrayGetTypeID, _CFArrayGetCount, _CFArrayGetValueAtIndex, _CFMachPortCreateRunLoopSource, _CFRunLoopTimerSetNextFireDate, _CFRunLoopTimerInvalidate,
+                   _CFPreferencesCopyAppValue, _CFPreferencesSetAppValue, _CFPreferencesAppSynchronize, _CFNotificationCenterGetDistributedCenter, _CFNotificationCenterAddObserver, _CFNotificationCenterPostNotification ]
+...

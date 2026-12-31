@@ -1,0 +1,6 @@
+.DS_Store
+._*
+__pycache__/
+source/XPSSMC/build/
+source/EFI-XPS9550-READY.zip
+source/Ready to use/

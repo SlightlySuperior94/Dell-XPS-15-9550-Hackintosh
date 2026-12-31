@@ -1,0 +1,17 @@
+# Changelog
+
+## 1.0 (1 January 2027)
+
+The first public release.
+
+- OpenCore 1.0.9 EFI for macOS 26 Tahoe and macOS 15 Sequoia
+- Install XPS EFI, XPSSMC menu bar app and settings pane, USB Installer Maker, Collect Logs, Legacy Software Update, XPS BIOS
+- Finish My EFI.command makes your own serial numbers and downloads the parts that can't be included
+
+What is different from the EFI on the laptop it was made on:
+
+- no serial numbers
+- the official VoodooI2C 2.9.1 in place of an own build
+- OpenCore's CFG Lock workaround is on, so that it starts on a laptop with Dell's own BIOS settings
+- no window animation add-on, no SimpleHDA, no menu pictures and start-up sound (see "Not included" on the main page)
+- own drawings in place of product pictures

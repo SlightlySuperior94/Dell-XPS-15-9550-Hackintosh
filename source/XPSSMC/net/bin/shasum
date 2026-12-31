@@ -1,0 +1,21 @@
+#!/bin/sh
+# netfetch shasum wrapper: the system shasum where it works (10.6+); on 10.4 / 10.5 (none, or no Digest::SHA) the
+# bundled nfhash, for the forms the scripts use: shasum [-a 1|224|256|384|512] [-b|-t] [file...] ("-" = stdin).
+S=${NF_SYS_SHASUM:-/usr/bin/shasum}   # (NF_SYS_SHASUM: test hook)
+if [ -x "$S" ] && "$S" -a 256 </dev/null >/dev/null 2>&1; then exec "$S" "$@"; fi
+d=${NETFETCH_DIR:-$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)}
+h=$NF_HASH
+[ -n "$h" ] || { case $(uname -r 2>/dev/null) in [89].*|1[0-8].*) h="$d/nfhash-i386" ;; *) h="$d/nfhash-x86_64" ;; esac; }
+a=1
+while [ $# -gt 0 ]; do
+	case $1 in
+		-a) a=$2; shift 2 ;;
+		-a*) a=${1#-a}; shift ;;
+		-b|-t|--binary|--text) shift ;;
+		--) shift; break ;;
+		-?*) echo "shasum (netfetch): option $1 is not supported here" >&2; exit 2 ;;
+		*) break ;;
+	esac
+done
+case $a in 1|224|256|384|512) ;; *) echo "shasum (netfetch): -a $a is not supported" >&2; exit 2 ;; esac
+exec "$h" "sha$a" "$@"

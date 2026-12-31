@@ -1,0 +1,78 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['**.md', 'images/**', 'EFI/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          cd source/XPSSMC
+          XPS_ADHOC_SIGN=1 XPS_HOLD_READY=1 XPSSMC_ZIP_TOUCH=native ./build-xps.command
+      - name: Build log
+        if: failure()
+        run: tail -n 150 source/XPSSMC/build/build.log
+      - name: Try "Finish My EFI" on the finished package
+        run: |
+          mkdir "$RUNNER_TEMP/pkg" && ditto -xk source/EFI-XPS9550-READY.zip "$RUNNER_TEMP/pkg" && cd "$RUNNER_TEMP/pkg"
+          ls -la
+          bash "Finish My EFI.command" > finish.txt 2>&1 || { cat finish.txt; exit 1; }
+          sed -E 's/(made for you: ).*/\1(not shown)/' finish.txt
+          test -f EFI/OC/Kexts/SimpleHDA.kext/Contents/MacOS/SimpleHDA
+          test -d EFI/OC/Resources/Image/Acidanthera/GoldenGate
+          test "$(/usr/libexec/PlistBuddy -c 'Print :PlatformInfo:Generic:SystemSerialNumber' EFI/OC/config.plist)" != W00000000001
+          Extras/ocvalidate/1.0.9/ocvalidate EFI/OC/config.plist
+      - name: Every driver in config.plist is there
+        run: |
+          python3 - "$RUNNER_TEMP/pkg/EFI/OC" <<'PY'
+          import os, plistlib, sys
+          oc = sys.argv[1]; c = plistlib.load(open(oc + '/config.plist', 'rb')); bad = []
+          for e in c['Kernel']['Add']:
+              if e['Enabled']:
+                  for k in ('PlistPath', 'ExecutablePath'):
+                      if e[k] and not os.path.isfile(f"{oc}/Kexts/{e['BundlePath']}/{e[k]}"): bad.append(e['BundlePath'] + '/' + e[k])
+          bad += [e['Path'] for e in c['ACPI']['Add'] if e['Enabled'] and not os.path.isfile(oc + '/ACPI/' + e['Path'])]
+          bad += [e['Path'] for e in c['UEFI']['Drivers'] if e['Enabled'] and not os.path.isfile(oc + '/Drivers/' + e['Path'])]
+          bad += [e['Path'] for e in c['Misc']['Tools'] if e['Enabled'] and not os.path.isfile(oc + '/Tools/' + e['Path'])]
+          print('missing:', bad); sys.exit(bool(bad))
+          PY
+      - name: Checksum
+        run: cd source && shasum -a 256 EFI-XPS9550-READY.zip | tee EFI-XPS9550-READY.zip.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: EFI-XPS9550-READY
+          path: |
+            source/EFI-XPS9550-READY.zip
+            source/EFI-XPS9550-READY.zip.sha256
+          compression-level: 0
+          retention-days: 14
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: EFI-XPS9550-READY
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --draft --verify-tag --title "${TAG#v}" --notes "See CHANGELOG.md" EFI-XPS9550-READY.zip EFI-XPS9550-READY.zip.sha256

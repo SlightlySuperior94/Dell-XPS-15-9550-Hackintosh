@@ -1,0 +1,12 @@
+#!/bin/sh
+# netfetch curl wrapper (on PATH after nf_init): the bundled curl 8.24.0 + mbedTLS 3.6.7 with the bundled root store,
+# or the system curl where the bundled one cannot run. Any curl options pass through unchanged.
+d=${NETFETCH_DIR:-$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)}
+b=$NF_CURL
+if [ -z "$b" ]; then
+	case $(uname -r 2>/dev/null) in [89].*|1[0-8].*) b="$d/curl-i386" ;; *) b="$d/curl-x86_64" ;; esac
+	"$b" -V >/dev/null 2>&1 || b=/usr/bin/curl
+fi
+# the bundled root store unless the caller chose one (also for the system curl: Mozilla's roots + Apple's public ones)
+[ -n "$CURL_CA_BUNDLE" ] || { CURL_CA_BUNDLE="$d/cacert.pem"; export CURL_CA_BUNDLE; }
+exec "$b" "$@"

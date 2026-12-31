@@ -1,0 +1,3 @@
+cacert.pem: the Mozilla CA certificate store (certdata.txt) as converted by the curl project (https://curl.se/docs/caextract.html),
+licensed under the Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/), plus Apple Inc. public root certificates
+from https://www.apple.com/certificateauthority/ appended unchanged.

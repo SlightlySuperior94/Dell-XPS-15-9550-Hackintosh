@@ -1,0 +1,20 @@
+Test add-ons for Install XPS EFI (round xps-1224v, 30 Dec 2026). Each one is off until it is picked (Advanced, Test Add-ons).
+Released files, taken unchanged, except IOAudioHDA (see its entry); sha256 of the download in brackets.
+
+IntelBTUnified.kext 1.3.3 (full: firmware inside), GPL-3.0-only, Intel firmware under LICENSE-IntelBTUnified-firmware.txt
+  https://github.com/laguillo/IntelBTUnified  tag v1.3.3  source of this build: that tag
+  IntelBTUnified-1.3.3-full.zip [2c3414a74f7d310f03b2652b41633fda9452bffff0aa649ebee301fa5d092ed0]
+IOAudioHDA.kext "2.0.1 XPS 2", GPL-3.0 (IOAudioFamily parts: Apple's licence, LICENSE-IOAudioFamily-APPLE.txt)
+  OUR BUILD since round xps-1230i (31 Dec 2026; the sound thread's xps-iohda1), not the released file: 2.0.1 with the
+  headset microphone, headset type and buttons of the XPS 15 9550 (ALC298, subsystem 102806e4) and, since xps-spkbass2,
+  fuller bass on its built-in speakers. Other boards: no change.
+  based on https://github.com/chris1111/IOAudioHDA  tag v2.0.1  (commit b5a6606)
+  source of this build, complete, with CHANGES-XPS.md and the build script: IOAudioHDA-2.0.1-XPS2-source.tgz beside this file
+  [3c2f387226b37cea6e2f5d9e1626e6e62a745cf9b88cc3ed7881f97dd24d8b11]
+  (the released IOAudioHDA-2.0.1.zip was 83c0bf7ca72c5ed920aec29d14ea2c8548992bb5d5f0fe1fec5f88a95407b545)
+C-State Analyzer Viewer.app 0.8.1 build 94, MIT (the release zip as it is; the app is taken out of it on the laptop)
+  https://github.com/maddog860/C-State-Analyzer  tag v0.8.1
+  CState_Analyzer_V0_8_1.release.zip [4390d6164d8b6d1ac8f937cde5f04c136844387afd84cefe206a6617da82c3a9]
+
+A public release has to offer the source of the two GPL drivers beside them: IntelBTUnified's tag above, and for
+IOAudioHDA the archive named in its entry (the build puts it into Install XPS EFI with the driver).

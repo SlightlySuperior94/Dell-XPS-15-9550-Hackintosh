@@ -1,0 +1,14 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ x86_64-macos ]
+install-name:    '/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit'
+current-version: 275
+exports:
+  - targets:     [ x86_64-macos ]
+    symbols:     [ _IOHIDManagerCreate, _IOHIDManagerSetDeviceMatching, _IOHIDManagerRegisterInputValueCallback, _IOHIDManagerScheduleWithRunLoop, _IOHIDManagerUnscheduleFromRunLoop, _IOHIDManagerOpen, _IOHIDManagerClose, _IOHIDValueGetElement, _IOHIDValueGetIntegerValue, _IOHIDElementGetUsagePage, _IOHIDElementGetUsage, _IOHIDElementGetParent, _IOHIDElementGetLogicalMin, _IOHIDElementGetLogicalMax, _IODisplaySetFloatParameter, _IOObjectRelease, _IORegistryEntryCreateCFProperties, _IORegistryEntrySetCFProperty,
+                   _IOServiceGetMatchingService, _IOServiceGetMatchingServices, _IOIteratorNext, _IORegistryEntryCreateIterator, _IOObjectGetClass, _IOServiceMatching, _IORegistryEntryFromPath, _IORegistryEntryCreateCFProperty,
+                   _IORegistryEntryGetParentEntry, _IOObjectConformsTo, _IOServiceOpen, _IOServiceClose,
+                   _IOConnectCallStructMethod, _IOConnectCallScalarMethod, _IOConnectMapMemory, _IOConnectUnmapMemory,
+                   _IONotificationPortCreate, _IONotificationPortGetRunLoopSource, _IOServiceAddInterestNotification, _KextManagerCopyLoadedKextInfo, _IOHIDCheckAccess, _IOHIDRequestAccess,
+                   _IOServiceRequestProbe, _IOServiceAddMatchingNotification, _IORegistryEntryGetChildIterator, _IORegistryEntryGetName ]
+...

@@ -1,0 +1,2 @@
+{"bg_entry": {"bgRunJob": "XPS app background queue worker (open1)", "isBgWork": "background queue worker of the reading menus: nettop, date, diskutil, ls/sed/awk, curl (istat9)", "bgOutJob": "XPS app background queue worker (ps/df cache, open1)"},
+ "action_only": {"setupReset": "dead code; the app quits right after"}}

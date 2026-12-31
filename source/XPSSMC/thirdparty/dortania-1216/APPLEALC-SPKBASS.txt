@@ -1,0 +1,4 @@
+AppleALC 1.9.9 (dortania-1216 release + debug) patched in place by build/xps-spkbass/mk_alc_bass.py (17 Dec 2026):
+ALC298 layout 99 = layout 16 (the XPS layout, jack mic included) with the built-in speaker EQ's 100-220 Hz cuts eased
+to a third (fuller bass); its platform file and PinConfig = layout 16's. Layout 16 itself is unchanged. Picked with
+install-xps-efi XPSSMC_SPKBASS=1. Refreshing AppleALC from Dortania drops this: rerun mk_alc_bass.py on the new kext.

@@ -1,0 +1,10 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ x86_64-macos ]
+install-name:    '/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit'
+current-version: 1038.36
+compatibility-version: 45
+exports:
+  - targets:     [ x86_64-macos ]
+    symbols:     [ _NSBeep, _NSFontAttributeName, _NSForegroundColorAttributeName ]
+...

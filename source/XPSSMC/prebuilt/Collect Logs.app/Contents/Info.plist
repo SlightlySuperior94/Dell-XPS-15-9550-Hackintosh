@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>English</string>
+	<key>CFBundleExecutable</key>
+	<string>CollectLogs</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>org.xpssmc.collectlogs</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Collect Logs</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0.54</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>1.0.54</string>
+	<key>CLKinds</key>
+	<array>
+		<dict>
+			<key>AskPerf</key>
+			<true/>
+			<key>Quick</key>
+			<true/>
+			<key>Root</key>
+			<true/>
+			<key>Says</key>
+			<string>Everything: can take about 20 minutes. Keep the laptop plugged in and let it finish. It asks for an administrator password.</string>
+			<key>Script</key>
+			<string>collect-xps-logs</string>
+			<key>Title</key>
+			<string>All Logs</string>
+		</dict>
+		<dict>
+			<key>Only</key>
+			<string>performance</string>
+			<key>Root</key>
+			<true/>
+			<key>Says</key>
+			<string>How fast and how warm the laptop runs. 5 to 10 minutes: the fans get loud, and it should be left alone.</string>
+			<key>Script</key>
+			<string>collect-xps-logs</string>
+			<key>Title</key>
+			<string>Performance Report</string>
+		</dict>
+		<dict>
+			<key>Only</key>
+			<string>wireless</string>
+			<key>Root</key>
+			<true/>
+			<key>Says</key>
+			<string>Link, speed, drops and errors of the last hours. Network and device names are left out.</string>
+			<key>Script</key>
+			<string>collect-xps-logs</string>
+			<key>Title</key>
+			<string>Wi-Fi &amp; Bluetooth Report</string>
+		</dict>
+		<dict>
+			<key>Only</key>
+			<string>input</string>
+			<key>Root</key>
+			<true/>
+			<key>Says</key>
+			<string>Counts gestures, taps and the volume, brightness and keyboard light keys while you try them. Never what was typed.</string>
+			<key>Script</key>
+			<string>collect-xps-logs</string>
+			<key>Title</key>
+			<string>Trackpad and Keys Test</string>
+		</dict>
+		<dict>
+			<key>Only</key>
+			<string>touchscreen</string>
+			<key>Root</key>
+			<true/>
+			<key>Says</key>
+			<string>How the touchscreen worked, its driver and the last wakes.</string>
+			<key>Script</key>
+			<string>collect-xps-logs</string>
+			<key>Title</key>
+			<string>Touchscreen Logs</string>
+		</dict>
+		<dict>
+			<key>Only</key>
+			<string>vacuumtube</string>
+			<key>Root</key>
+			<true/>
+			<key>Says</key>
+			<string>VacuumTube’s log, crashes, settings and playback, without video names.</string>
+			<key>Script</key>
+			<string>collect-xps-logs</string>
+			<key>Title</key>
+			<string>VacuumTube Logs</string>
+		</dict>
+	</array>
+	<key>CLPermDomain</key>
+	<string>org.xpssmc.monitor</string>
+	<key>CLPrefDomain</key>
+	<string>org.xpssmc.collectlogs</string>
+	<key>CLSupportFolder</key>
+	<string>/Library/Application Support/XPSSMC</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>10.4.0</string>
+	<key>LSMinimumSystemVersionByArchitecture</key>
+	<dict>
+		<key>i386</key>
+		<string>10.4.0</string>
+		<key>x86_64</key>
+		<string>10.6.0</string>
+	</dict>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Collect Logs tells Growl, when Growl is running, that the logs are collected.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>The collected logs are saved to the Desktop when you choose it in the Save to menu.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Needed only when you choose a folder in Documents for the collected logs.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>The collected logs are saved to your Downloads folder unless you choose another folder.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Needed only when you choose a folder on a network share for the collected logs.</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Collect Logs reads chip dumps from a USB stick you plugged in, and saves the logs there if you choose a folder on it.</string>
+	<key>NSRequiresAquaSystemAppearance</key>
+	<false/>
+	<key>NSSupportsAutomaticGraphicsSwitching</key>
+	<true/>
+</dict>
+</plist>
