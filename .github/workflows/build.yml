@@ -50,6 +50,24 @@ jobs:
           bad += [e['Path'] for e in c['Misc']['Tools'] if e['Enabled'] and not os.path.isfile(oc + '/Tools/' + e['Path'])]
           print('missing:', bad); sys.exit(bool(bad))
           PY
+      - name: The apps open
+        run: |
+          cd "$RUNNER_TEMP/pkg" && mkdir "$RUNNER_TEMP/windows"; bad=0
+          for a in "Extras/Install XPS EFI.app" "USB Installer Maker/USB Installer Maker.app" "Extras/Legacy Software Update.app" "Extras/Collect Logs.app" "Extras/XPSSMC.app"; do
+            exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$a/Contents/Info.plist")
+            codesign --verify --deep --strict "$a" || bad=1
+            open "$a"; sleep 6
+            screencapture -x "$RUNNER_TEMP/windows/$exe.png" || true
+            if pgrep -f "/$exe" >/dev/null; then echo "open: $a"; else echo "NOT open: $a"; bad=1; fi
+            pkill -f "/$exe" || true; sleep 1
+          done
+          exit $bad
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows
+          path: ${{ runner.temp }}/windows
+          retention-days: 3
       - name: Checksum
         run: cd source && shasum -a 256 EFI-XPS9550-READY.zip | tee EFI-XPS9550-READY.zip.sha256
       - uses: actions/upload-artifact@v7

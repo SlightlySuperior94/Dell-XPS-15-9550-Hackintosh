@@ -29,7 +29,7 @@ This is more than an EFI folder. It has the complete OpenCore EFI, an installer 
 
 > [!IMPORTANT]
 > - **This is for the XPS 15 9550 only.** Other models, the 9560 included, have other hardware. Don't start them with it.
-> - **The EFI has no serial numbers in it.** Double-click `Finish My EFI.command` once before you use it. It makes your own numbers and downloads the few parts we may not pass on.
+> - **The EFI has no serial numbers in it.** Run `Finish My EFI.command` once before you use it ([how](docs/INSTALL.md#2-finish-the-efi)). It makes your own numbers and downloads the few parts we may not pass on.
 > - **Back up first.** A Hackintosh is a hobby project, and you do this at your own risk.
 
 ## What you get

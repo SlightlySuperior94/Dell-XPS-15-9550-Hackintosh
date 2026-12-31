@@ -1,5 +1,5 @@
 #!/bin/bash
-# Finish My EFI.command - makes the EFI folder beside it ready for one laptop. Double-click it on any Mac, once.
+# Finish My EFI.command - makes the EFI folder beside it ready for one laptop. Run it once on any Mac: in Terminal type bash and a space, drag this file in, press Return.
 #
 #   1. Your own serial numbers: a serial, a board serial, a system ID and a ROM value, made on this Mac with macserial
 #      from OpenCore's own release. The EFI folder in this download has empty stand-ins. Never use anybody else's.
