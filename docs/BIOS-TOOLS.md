@@ -209,14 +209,14 @@ Only when XPS BIOS can't be used, and only with an offset you have read out of y
 3. If it didn't help, unplug the charger and take the bottom cover off. Unplug the battery and the small coin battery for a few minutes, as shown in [Dell's service manual](https://dl.dell.com/topicspdf/xps-15-9550-laptop_service-manual_en-us.pdf).
 4. Afterwards SATA is on RAID and CFG Lock is on again. Press F2, set **SATA Operation** to **AHCI**, then use XPS BIOS > **Apply** or **Restore**.
 
-**The BIOS itself is broken** (three amber blinks, then six or seven). Dell has a [BIOS recovery](https://www.dell.com/support/kbdoc/en-us/000132453):
+**The BIOS itself is broken** (the light blinks three times, then six or seven times, again and again). Dell has a [BIOS recovery](https://www.dell.com/support/kbdoc/en-us/000132453):
 
 1. *Before you need it:* format an empty USB stick as FAT32, download the BIOS for your model from Dell, rename the file to `BIOS_IMG.rcv` and copy it to the top level of the stick.
 2. Plug the stick in, charge the battery to at least 25 %, and unplug the charger.
 3. Hold **Ctrl + Esc** on the laptop's own keyboard and plug the charger in while you hold them.
 4. Let go when the recovery screen shows, pick **Recover BIOS**, and don't switch the laptop off.
 
-Dell says this works on laptops made from December 2015 on. The first 9550s are older than that, and some owners report that it did nothing for them. We never needed it. The last way out is a repair shop that can write the BIOS chip with a programmer.
+Dell says this works on laptops made from December 2015 on. The first 9550s are older than that, and an owner of one reported that it did nothing. We never needed it. The last way out is a repair shop that can write the BIOS chip with a programmer.
 
 **Before a BIOS update:** run Export, then set everything again afterwards. Our list is for 1.14.0, the version this project was made with, and Apply refuses any other.
 
