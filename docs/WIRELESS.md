@@ -27,7 +27,7 @@ Pick **Standard**, install, restart, then update. The AirDrop driver uses parts 
 | Move between mesh routers | on | In use at home, the logs don't show a move itself yet |
 | Wi-Fi and card reader link power saving | on | |
 | Sidecar picture as single frames | off | Leave it off: wireless Sidecar worked on the laptop without it (1 January 2027, macOS 26.7.5) |
-| Apple Watch unlock | off | A test. The watch option is less secure than a real Mac, because the distance to the watch is not really measured |
+| Apple Watch unlock | off | Works on the laptop with a paired watch. It is less secure than a real Mac, because the distance to the watch is not really measured |
 
 ## Good to know
 

@@ -81,6 +81,7 @@ It starts as a `MacBookPro13,3`.
 | ✅ AirDrop | In use. Sending and receiving are both in the logs, last on macOS 26.7.5 |
 | ✅ Universal Control, AirPods | On the AX200 with the AirDrop driver, which is the default |
 | ✅ Sidecar, wireless | To an iPad on macOS 26.7.5 with the AirDrop driver: connected in about 2 seconds, 1920 x 1408 at 60 Hz, still running after 9 minutes. With a cable isn't in a log yet |
+| ✅ Apple Watch unlock | Paired and in use on the laptop. Off until you switch it on in Install XPS EFI, see [Wi-Fi, Bluetooth, AirDrop](docs/WIRELESS.md). Not in a log yet |
 | ✅ Trackpad and keyboard | macOS gestures, function keys, keyboard light |
 | ✅ Touchscreen | Tap, scroll, pinch, Mission Control and more, with the menu bar app |
 | ✅ Sleep and wake | With the lid and by itself |
@@ -92,7 +93,6 @@ It starts as a `MacBookPro13,3`.
 | In progress | |
 |---|---|
 | 🟡 Thunderbolt devices | The controller starts and macOS loads its drivers. We have no Thunderbolt device to try with |
-| 🟡 Apple Watch unlock | The switch is there, never seen working |
 | 🟡 AirPlay to this laptop | Other devices find it and it answers them. No picture or sound sent to it is in a log yet |
 | 🟡 Moving between mesh routers | On by default and in use at home. The logs don't show a move itself yet |
 | 🟡 Battery life | About 19 to 27 W in normal use. The processor never rests as deeply as it could |
