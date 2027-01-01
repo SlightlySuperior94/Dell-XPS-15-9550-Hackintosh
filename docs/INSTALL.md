@@ -45,6 +45,8 @@ Open **USB Installer Maker** and pick your stick and macOS 26 Tahoe. **Beside La
 
 <p align="center"><img src="../images/usb-maker.png" width="560" alt="USB Installer Maker, with the Laptop menu"></p>
 
+> **Not run on the real laptop yet:** a new macOS from this stick (steps 4 to 6). The laptop already had macOS when this package was made, and it gets its updates through Install XPS EFI.
+
 > Already have macOS on the laptop with another EFI? Use **Make Rescue USB** in Install XPS EFI first and start from that stick once. When it starts, you have a safe way back.
 
 ## 5. Install macOS

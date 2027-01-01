@@ -23,7 +23,7 @@ Dell hides some settings that macOS cares about. This package has its own tool f
 
 1. At the OpenCore menu press **Space**, then pick **XPS BIOS**.
 2. **Check** shows each setting, its value now and the value we recommend. It changes nothing.
-3. **Apply** writes the recommended values. It works only on an XPS 15 9550 with BIOS 1.14.0, asks first, saves a copy of the old settings, and reads everything back.
+3. **Apply** writes the recommended values. It works only on an XPS 15 9550 with BIOS 1.14.0, asks first, saves a copy of the old settings, and reads everything back. **Check** ran on the real laptop, **Apply** only in a virtual machine so far ([what was tested](BIOS-TOOLS.md#what-was-tested)).
 4. Shut the laptop down completely, then start it again.
 
 [BIOS tools](BIOS-TOOLS.md) explains every menu item, how it works, the other tools, and what to do when something goes wrong.

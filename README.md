@@ -3,7 +3,7 @@
 <h1 align="center">Dell XPS 15 9550 Hackintosh</h1>
 
 <p align="center">
-macOS 26 Tahoe and macOS 15 Sequoia on the Dell XPS 15 9550, with OpenCore, and with the apps that make it feel like a finished laptop.
+macOS 26 Tahoe on the Dell XPS 15 9550, with OpenCore, and with the apps that make it feel like a finished laptop.
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@ macOS 26 Tahoe and macOS 15 Sequoia on the Dell XPS 15 9550, with OpenCore, and 
 
 <p align="center">
 <img alt="OpenCore 1.0.9" src="https://img.shields.io/badge/OpenCore-1.0.9-1f6feb">
-<img alt="macOS 26 and 15" src="https://img.shields.io/badge/macOS-26%20%7C%2015-1b7f79">
+<img alt="Runs macOS 26 Tahoe" src="https://img.shields.io/badge/macOS-26%20Tahoe-1b7f79">
 <img alt="No root patches" src="https://img.shields.io/badge/root%20patches-none-2ea043">
 <img alt="Build" src="../../actions/workflows/build.yml/badge.svg">
 </p>
@@ -70,20 +70,20 @@ It starts as a `MacBookPro13,3`.
 
 ## What works
 
-"Works" means that we saw it on the laptop itself, in logs or in daily use, on macOS 26.7.4 or 26.7.5.
+**Run on the real laptop:** macOS 26.7.3, 26.7.4 and 26.7.5, in daily use, with logs from 10 December 2026 to 1 January 2027. "Works" means that we saw it there, in use or in those logs. What has not run on the laptop is listed under *In progress*.
 
 | Works | |
 |---|---|
 | ✅ Graphics | Full acceleration, brightness keys and slider |
 | ✅ External screens | HDMI up to 4K at 30 Hz (the port is HDMI 1.4), USB-C up to 4K at 60 Hz |
-| ✅ Sound | Speakers, headphones, microphone, headset with its buttons. macOS 26 needs SimpleHDA, which `Finish My EFI.command` downloads |
-| ✅ Wi-Fi 6 and Bluetooth | On the AX200 |
-| ✅ AirDrop | Receiving is proven in the logs. Sending is not in a log yet |
-| ✅ Universal Control, AirPlay to this laptop, AirPods | On the AX200 with the AirDrop driver, which is the default |
+| ✅ Sound | Speakers, headphones, microphone, headset with its buttons. Both drivers for macOS 26 ran on the laptop: SimpleHDA, which `Finish My EFI.command` downloads, and since 31 December IOAudioHDA, an open source add-on in the installer |
+| ✅ Wi-Fi 6 and Bluetooth | On the AX200. The AirDrop driver and the Standard driver both ran |
+| ✅ AirDrop | In use. Receiving is in the logs, sending isn't yet |
+| ✅ Universal Control, AirPods | On the AX200 with the AirDrop driver, which is the default |
 | ✅ Trackpad and keyboard | macOS gestures, function keys, keyboard light |
 | ✅ Touchscreen | Tap, scroll, pinch, Mission Control and more, with the menu bar app |
 | ✅ Sleep and wake | With the lid and by itself |
-| ✅ Hibernation | On by default on battery: after 3 hours of sleep, after 1 hour under 50 % |
+| ✅ Hibernation | On by default on battery: after 3 hours of sleep, after 1 hour under 50 %. It came back on 26.7.4 and 26.7.5 |
 | ✅ Lower processor voltage | 80 mV ran through sleep and hibernation. 100 mV, the default, ran for a shorter time |
 | ✅ SD card reader, webcam, USB, NVMe | |
 | ✅ Apple Music | With the switch "Apple Music fix" in Install XPS EFI |
@@ -92,11 +92,13 @@ It starts as a `MacBookPro13,3`.
 |---|---|
 | 🟡 Thunderbolt devices | The controller starts and macOS loads its drivers. We have no Thunderbolt device to try with |
 | 🟡 Sidecar, Apple Watch unlock | Switches are there, never seen working |
-| 🟡 Moving between mesh routers | On by default, no real move in a log yet |
+| 🟡 AirPlay to this laptop | Other devices find it and it answers them. No picture or sound sent to it is in a log yet |
+| 🟡 Moving between mesh routers | On by default and in use at home. The logs don't show a move itself yet |
 | 🟡 Battery life | About 19 to 27 W in normal use. The processor never rests as deeply as it could |
-| 🟡 Sound with IOAudioHDA | An open source alternative to SimpleHDA with our headset support. It is an add-on in the installer |
-| 🟡 macOS 15 Sequoia | Its drivers are in the EFI, but the laptop runs macOS 26 |
-| 🟡 macOS 10.13 to 14 | The installer has drivers for them. Not tried |
+| 🟡 Headset microphone and buttons with IOAudioHDA | New in our build of it, not confirmed on the laptop yet. With SimpleHDA they work |
+| 🟡 macOS 15 Sequoia | Its drivers are in the EFI. All logs from the laptop are macOS 26, so count it as not run |
+| 🟡 macOS 10.13 to 14 | The installer has drivers for them. Not run on the laptop |
+| 🟡 A new macOS from our USB stick | The laptop already had macOS when this package was made, and a new install from the stick isn't in a log yet |
 
 | Not possible | |
 |---|---|
@@ -104,7 +106,7 @@ It starts as a `MacBookPro13,3`.
 | ❌ Protected video in Safari and the TV app | Netflix, Disney+ and Apple TV+ need a real Mac's hardware. Chrome and Firefox play them |
 | ❌ iPhone Mirroring, Touch ID, Apple Pay | They need a T2 chip or Apple silicon |
 
-**One thing to know about this copy.** The laptop itself runs our own build of the trackpad drivers. We can't publish that one, because its exact source isn't at hand, so this copy has the makers' official release (VoodooI2C 2.9.1) with a setting that keeps it away from the touchscreen. That exact combination has not been started on the laptop.
+**One thing to know about this copy.** The laptop runs our own package, and this public one is made from it. The downloads here were built and checked on GitHub's Mac. They have not been started on the laptop themselves. The biggest difference is the trackpad: the laptop has our own build of the drivers. We can't publish that one, because its exact source isn't at hand, so this copy has the makers' official release (VoodooI2C 2.9.1) with a setting that keeps it away from the touchscreen. The [changelog](CHANGELOG.md) lists the other differences.
 
 ## Quick start
 

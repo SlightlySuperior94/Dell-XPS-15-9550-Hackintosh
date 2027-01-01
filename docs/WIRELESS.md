@@ -8,6 +8,8 @@ All of this is about the **Intel AX200** (AX1650, AX210 and AX1675 should be ali
 | **Standard** | [AirportItlwm](https://github.com/OpenIntelWireless/itlwm) | Before a macOS update, for the macOS installer, or when something misbehaves |
 | **Experimental** | [Eric-AirportItlwm](https://github.com/Ersiter/Eric-AirportItlwm) | You are curious |
 
+On the real laptop, **AirDrop** has been in use since 23 December 2026, on macOS 26.7.4 and 26.7.5. **Standard** ran before that, on 26.7.3 and 26.7.4. **Experimental** isn't in any log from it.
+
 ## Before every macOS update
 
 Pick **Standard**, install, restart, then update. The AirDrop driver uses parts of macOS that change from version to version. On an unknown version it leaves AirDrop off, but an update can fail while it is loaded.
@@ -22,7 +24,7 @@ Pick **Standard**, install, restart, then update. The AirDrop driver uses parts 
 | WPA3 networks | on | |
 | Newer AirDrop driver | on | Universal Control was proven with this one |
 | Steadier Universal Control | on | |
-| Move between mesh routers | on | Not proven yet |
+| Move between mesh routers | on | In use at home, the logs don't show a move itself yet |
 | Wi-Fi and card reader link power saving | on | |
 | Apple Watch unlock, Sidecar picture as single frames | off | Tests. The watch option is less secure than a real Mac, because the distance to the watch is not really measured |
 

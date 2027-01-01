@@ -9,7 +9,7 @@
 
 The first public release.
 
-- OpenCore 1.0.9 EFI for macOS 26 Tahoe and macOS 15 Sequoia
+- OpenCore 1.0.9 EFI for macOS 26 Tahoe (run on the laptop: 26.7.3 to 26.7.5), with drivers for macOS 15 Sequoia (not run on it)
 - Install XPS EFI, XPSSMC menu bar app and settings pane, USB Installer Maker, Collect Logs, Legacy Software Update, XPS BIOS
 - Finish My EFI.command makes your own serial numbers and downloads the parts that can't be included
 
