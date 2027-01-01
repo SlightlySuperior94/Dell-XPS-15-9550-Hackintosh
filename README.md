@@ -80,6 +80,7 @@ It starts as a `MacBookPro13,3`.
 | ✅ Wi-Fi 6 and Bluetooth | On the AX200. The AirDrop driver and the Standard driver both ran |
 | ✅ AirDrop | In use. Receiving is in the logs, sending isn't yet |
 | ✅ Universal Control, AirPods | On the AX200 with the AirDrop driver, which is the default |
+| ✅ Sidecar, wireless | To an iPad on macOS 26.7.5 with the AirDrop driver: connected in about 2 seconds, 1920 x 1408 at 60 Hz, still running after 9 minutes. With a cable isn't in a log yet |
 | ✅ Trackpad and keyboard | macOS gestures, function keys, keyboard light |
 | ✅ Touchscreen | Tap, scroll, pinch, Mission Control and more, with the menu bar app |
 | ✅ Sleep and wake | With the lid and by itself |
@@ -91,7 +92,7 @@ It starts as a `MacBookPro13,3`.
 | In progress | |
 |---|---|
 | 🟡 Thunderbolt devices | The controller starts and macOS loads its drivers. We have no Thunderbolt device to try with |
-| 🟡 Sidecar, Apple Watch unlock | Switches are there, never seen working |
+| 🟡 Apple Watch unlock | The switch is there, never seen working |
 | 🟡 AirPlay to this laptop | Other devices find it and it answers them. No picture or sound sent to it is in a log yet |
 | 🟡 Moving between mesh routers | On by default and in use at home. The logs don't show a move itself yet |
 | 🟡 Battery life | About 19 to 27 W in normal use. The processor never rests as deeply as it could |
