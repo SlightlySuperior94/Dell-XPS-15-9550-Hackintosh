@@ -33,4 +33,4 @@ Safe Mode doesn't help here: many of the drivers can't load in it.
 
 ## Reporting
 
-Run **Extras > Collect Logs** right after it happened and open an issue. The zip is made to leave out serial numbers, network names and addresses. In version 1.0 it still has the names of the accounts on your Mac, for example in folder paths such as `/Users/name`. Look through it yourself before you put it online, and take out those names and anything else you don't want to share.
+Run **Extras > Collect Logs** right after it happened and open an issue. The zip is made to leave out serial numbers, network names and addresses. The accounts on your Mac are called user1, user2 and so on (since 1.0.1). Look through it yourself before you put it online, and take out what you don't want to share.
