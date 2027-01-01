@@ -21,7 +21,7 @@ Pick **Standard**, install, restart, then update. The AirDrop driver uses parts 
 | Wi-Fi 6 speed | on | |
 | Country code | not set | Pick yours |
 | Router fix: 20 MHz on 2.4 GHz | on | Steadier Bluetooth next to 2.4 GHz Wi-Fi |
-| WPA3 networks | on | |
+| WPA3 networks | on | With routers that offer the newer WPA3 handshake (hash-to-element). On others, like the one the laptop uses, this version joins with WPA2. A newer driver joined there with WPA3, also after a wake, and is planned for the next release |
 | Newer AirDrop driver | on | Universal Control was proven with this one |
 | Steadier Universal Control | on | |
 | Move between mesh routers | on | In use at home, the logs don't show a move itself yet |

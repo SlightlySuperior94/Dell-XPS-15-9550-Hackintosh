@@ -86,7 +86,7 @@ It starts as a `MacBookPro13,3`.
 | ✅ Touchscreen | Tap, scroll, pinch, Mission Control and more, with the menu bar app |
 | ✅ Sleep and wake | With the lid and by itself |
 | ✅ Hibernation | On by default on battery: after 3 hours of sleep, after 1 hour under 50 %. It came back on 26.7.4 and 26.7.5 |
-| ✅ Lower processor voltage | 80 mV ran through sleep and hibernation. 100 mV, the default, ran for a shorter time |
+| ✅ Lower processor voltage | 80 mV ran through sleep and hibernation. 100 mV, the default, ran for over 12 hours with several sleeps and no errors, but not through a hibernation yet |
 | ✅ SD card reader, webcam, USB, NVMe | |
 | ✅ Apple Music | With the switch "Apple Music fix" in Install XPS EFI |
 
@@ -97,6 +97,7 @@ It starts as a `MacBookPro13,3`.
 | 🟡 Moving between mesh routers | On by default and in use at home. The logs don't show a move itself yet |
 | 🟡 Battery life | About 19 to 27 W in normal use. The processor never rests as deeply as it could |
 | 🟡 Headset microphone and buttons with IOAudioHDA | New in our build of it, not confirmed on the laptop yet. With SimpleHDA they work |
+| 🟡 System Integrity Protection fully on | This package leaves it partly off. A newer version started on the laptop with it fully on and every driver loaded, but Bluetooth stopped after a wake there, and we don't know why yet |
 | 🟡 macOS 15 Sequoia | Its drivers are in the EFI. All logs from the laptop are macOS 26, so count it as not run |
 | 🟡 macOS 10.13 to 14 | The installer has drivers for them. Not run on the laptop |
 | 🟡 A new macOS from our USB stick | The laptop already had macOS when this package was made, and a new install from the stick isn't in a log yet |
