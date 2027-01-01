@@ -78,7 +78,7 @@ It starts as a `MacBookPro13,3`.
 | ✅ External screens | HDMI up to 4K at 30 Hz (the port is HDMI 1.4), USB-C up to 4K at 60 Hz |
 | ✅ Sound | Speakers, headphones, microphone, headset with its buttons. Both drivers for macOS 26 ran on the laptop: SimpleHDA, which `Finish My EFI.command` downloads, and since 31 December IOAudioHDA, an open source add-on in the installer |
 | ✅ Wi-Fi 6 and Bluetooth | On the AX200. The AirDrop driver and the Standard driver both ran |
-| ✅ AirDrop | In use. Receiving is in the logs, sending isn't yet |
+| ✅ AirDrop | In use. Sending and receiving are both in the logs, last on macOS 26.7.5 |
 | ✅ Universal Control, AirPods | On the AX200 with the AirDrop driver, which is the default |
 | ✅ Sidecar, wireless | To an iPad on macOS 26.7.5 with the AirDrop driver: connected in about 2 seconds, 1920 x 1408 at 60 Hz, still running after 9 minutes. With a cable isn't in a log yet |
 | ✅ Trackpad and keyboard | macOS gestures, function keys, keyboard light |
